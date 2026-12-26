@@ -3,10 +3,11 @@
 Party site for 20–30 guests. Four or five teams use the same team names across three team games. The solo Midnight Case Challenge does not affect team scores. Roulette and the previously planned individual games are removed from the arcade.
 
 ## Live party
-1. Open `party.html` on the host tablet, sign in with the authorized Google account, name four or five teams and create a live party. Keep this browser as the sole host.
+1. Open `host.html` (or `party.html`) on the host tablet, sign in with the authorized Google account, name four or five teams and create a live party. Keep this browser as the sole host.
 2. On the laptop connected to the TV, open `screen.html` (or `tv.html`) once and use full screen. No code or sign-in is needed; it automatically follows the live party.
-3. One captain per team scans the QR on the TV or opens `/team` and chooses their team. No guest code or sign-in prompt. Phones are optional for trivia; the host can also score oral or written answers.
-4. Choose games from the host console. Use Show guest QR on TV and Return TV to game to switch displays without leaving the host tablet. Completed team rounds contribute their points exactly once.
+3. Use Show Welcome Screen or Show Available Games from the host tablet. Selecting a game displays its own registration screen with a QR code and team connection status.
+4. One captain per team scans the QR or opens `/team`, selects a team, and waits. The host presses Start Game when ready. Connected captains stay on their team for the rest of the party. Phones are optional for the solo case game.
+5. The host can show the game QR again, return to the game, or switch the TV to the welcome screen or games menu. Completed team rounds contribute their points exactly once.
 
 - **Name That Year**: 12 shuffled clues, 30 seconds per clue, one point per correct team; phone answers automatically checked when revealed, manual score toggle.
 - **Countdown Charades**: one 60-second turn per team; prompts are private on the host device; one point per correct guess.
@@ -19,4 +20,4 @@ Enable Realtime Database and Anonymous and Google Authentication for this Fireba
 GitHub Actions stages the listed website files to public and deploys Hosting on main. To deploy manually from PowerShell, create `public` and copy the exact files listed in the workflow, then run `firebase deploy --only hosting --project midnight-madness-2026`. No credentials are included.
 
 ## Practice and validation
-Practice mode uses same-browser local storage and does not support team phones or separate-device TV sync. Use it to rehearse before setting up Firebase. Run `node --test trivia.test.js charades.test.js party-rules.test.js midnight-cases.test.js`.
+Practice mode uses same-browser local storage and does not support team phones or separate-device TV sync. Use it to rehearse before setting up Firebase. Run `node --test trivia.test.js charades.test.js party-rules.test.js midnight-cases.test.js party-flow.test.js`.
