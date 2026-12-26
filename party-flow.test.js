@@ -56,7 +56,7 @@ test('challenge board separates readable directions, current team, timer, and ju
  assert.match(h.app.innerHTML,/designated judge/);assert.match(h.app.innerHTML,/Start Team’s 60 Seconds/);
  const tv=browser('/screen');tv.ctx.v=v;tv.run('publicState=v;renderTV()');
  assert.match(tv.app.innerHTML,/challenge-name[^>]*>Alphabet Race<\/h2><p class="challenge-instructions">Name one food for each letter A through J in order/);
- assert.match(tv.app.innerHTML,/Turn 1 of 4/);assert.match(tv.app.innerHTML,/Ready to play/);assert.doesNotMatch(tv.app.innerHTML,/designated judge/);
+ assert.match(tv.app.innerHTML,/Turn 1 of 4/);assert.match(tv.app.innerHTML,/Ready to play/);assert.doesNotMatch(tv.app.innerHTML,/designated judge/);assert.doesNotMatch(tv.app.innerHTML,/Supplies:/);
  await h.run("handle('start')");await h.run("handle('end')");
  assert.match(h.app.innerHTML,/Completed \+3 Points/);assert.match(h.app.innerHTML,/Not Completed · 0 Points/);
  await h.run("handle('success')");assert.equal(h.run('p.data.scores[0]'),3);

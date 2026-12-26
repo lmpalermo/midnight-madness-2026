@@ -1,18 +1,18 @@
 (function(root){
 const challenges=[
- ['Cup Tower','Stack 10 lightweight cups into a pyramid and return them to one stack.','10 cups'],
- ['Paper Plane Landing','Fold a paper plane and land it inside a marked target from a few feet away.','Paper, tape'],
- ['Balloon Balance','Keep a balloon in the air for 60 seconds using only one hand.','Balloon'],
- ['Sock Toss','Land all five pairs of rolled socks in a laundry basket from behind a marked line.','5 pairs of socks, basket'],
- ['Penny Stack','Build a standing tower of 15 coins using one hand.','15 coins, table'],
- ['Pom-Pom Transfer','Move ten pom-poms between bowls with a spoon, one at a time.','10 pom-poms, spoon, bowls'],
- ['Paper Cup Relay','Two teammates alternate carrying one cup at a time until all five cups are on the other table.','5 cups, two tables'],
- ['Word Sprint','Name 12 things you might find at a New Year’s Eve party without repeating.','No equipment'],
- ['Alphabet Race','Name one food for each letter A through J in order.','No equipment'],
- ['Memory Tray','Study 12 household items for the first 15 seconds. The judge covers them; name at least nine before time runs out.','12 small items, towel'],
- ['Snowball Scoop','Move ten loosely rolled paper balls into a bowl using a large spoon.','Paper balls, spoon, bowl'],
- ['One-Handed Sort','Sort 20 paper squares into four color piles using only one hand.','20 colored squares']
-].map(([name,task,materials])=>({name,task,materials}));
+ ['State Sprint','Name 12 different U.S. states.'],
+ ['Movie Madness','Name 10 different movies with one-word titles.'],
+ ['Animal Alphabet','Name one different animal for each letter A through H in order.'],
+ ['Kitchen Countdown','Name 12 different items you would find in a kitchen.'],
+ ['S Word Sprint','Name 10 different words beginning with S, each at least five letters long.'],
+ ['Around the World','Name 12 different countries.'],
+ ['Sports Blitz','Name 10 different sports.'],
+ ['Party Word Sprint','Name 12 things you might find at a New Year’s Eve party without repeating.'],
+ ['Alphabet Race','Name one food for each letter A through J in order.'],
+ ['Food Frenzy','Name 12 different fruits or vegetables.'],
+ ['On the Job','Name 12 different occupations.'],
+ ['Road Trip','Name 10 different things you might see on a road trip.']
+].map(([name,task])=>({name,task}));
 function create(names){return {teams:names.map((name,i)=>({id:'t'+i,name,score:0})),game:'welcome',played:{},sessionId:Date.now().toString(36),data:null};}
 const gameNames={welcome:'Party Lounge',trivia:'Name That Year',charades:'Countdown Charades',challenge:'60 Seconds to Midnight',cases:'Midnight Case Challenge',finale:'Midnight Finale'};
 function award(p,points){return {...p,teams:p.teams.map((t,i)=>({...t,score:t.score+(points[i]||0)}))};}

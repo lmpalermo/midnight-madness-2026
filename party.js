@@ -1,4 +1,4 @@
-import {connect} from './party-connection.js?v=nye6';
+import {connect} from './party-connection.js?v=nye7';
 const app=document.querySelector('#party'),mode=location.pathname.includes('screen')?'tv':location.pathname.includes('team')?'team':'host',params=new URLSearchParams(location.search),localKey='midnight-party-v2',codePattern=/^[A-Z2-9]{8}$/;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(label,action,kind='outline',extra='')=>'<button class="'+kind+'" data-act="'+action+'" '+extra+'>'+esc(label)+'</button>';
@@ -13,7 +13,7 @@ const url=(page)=>location.origin+'/'+page+'.html'+(!net&&mode==='host'?'?room='
 const activeRef=()=>net.ref(net.db,'activeParty');
 let connectionPromise;const getConnection=()=>connectionPromise||(connectionPromise=connect().catch(e=>{connectionPromise=null;throw e;}));
 const now=()=>Date.now();
-const gameList=[['trivia','Name That Year','Guess the year from memorable clues.'],['charades','Countdown Charades','Act it out before the clock runs out.'],['challenge','60 Seconds to Midnight','One randomly selected team at a time. Complete a challenge in 60 seconds.'],['cases','Midnight Case Challenge','One contestant. Hidden values. Big decisions.']];
+const gameList=[['trivia','Name That Year','Guess the year from memorable clues.'],['charades','Countdown Charades','Act it out before the clock runs out.'],['challenge','60 Seconds to Midnight','No equipment needed. One team at a time answers aloud in 60 seconds.'],['cases','Midnight Case Challenge','One contestant. Hidden values. Big decisions.']];
 const isGame=g=>gameList.some(([id])=>id===g);
 const screenFor=p=>p.screen|| (isGame(p.game)?'game':p.game==='finale'?'finale':'welcome');
 const names=()=>p.teams.map(t=>t.name);
@@ -34,7 +34,7 @@ function getView(){
   const t=p.teams[g==='challenge'?PartyRules.challengeTeam(d,p.teams.length):d.turn%p.teams.length];v.teams=g==='charades'?d.teams:p.teams.map((t,i)=>({...t,score:d.scores[i]}));v.caption='Turn '+(d.turn+1)+' of '+(p.teams.length*d.rounds)+' • '+t.name;v.remaining=['active','paused'].includes(d.phase)?d.remaining:null;v.deadline=d.deadline;
   if(d.phase==='finished')v.headline='Round complete';
   else if(g==='charades')v.headline=d.phase==='ready'?'Choose your actor':d.phase==='review'?'That’s a wrap!':d.phase==='paused'?'Paused':'Guess what your actor is doing!';
-  else {const c=PartyRules.challenges[d.deck[d.turn%d.deck.length]];v.headline=c.name;v.instructions=c.task;v.materials=c.materials;v.activeTeam=t.name;v.turnNumber=d.turn+1;v.totalTurns=p.teams.length*d.rounds;if(d.phase==='ready')v.remaining=d.remaining;}
+  else {const c=PartyRules.challenges[d.deck[d.turn%d.deck.length]];v.headline=c.name;v.instructions=c.task;v.activeTeam=t.name;v.turnNumber=d.turn+1;v.totalTurns=p.teams.length*d.rounds;if(d.phase==='ready')v.remaining=d.remaining;}
   if(d.phase==='review'&&g==='challenge'&&d.last)v.revealed=d.last==='success'?'+3 points':'Nice try!';
   return v;
  }
@@ -55,7 +55,7 @@ function challengeDisplay(v,host){
  if(v.phase==='finished')return '<section class="party-card party-display challenge-display"><p class="challenge-game-title">60 Seconds to Midnight</p><h2 class="challenge-name">Round complete!</h2><p class="challenge-instructions">Great work, teams!</p></section>'+scores(v.teams);
  const legacy=(v.caption||'').split(' • '),turn=v.turnNumber!=null?'Turn '+v.turnNumber+' of '+v.totalTurns:legacy[0],activeTeam=v.activeTeam||legacy[1]||'',instructions=v.instructions||legacy.slice(2).join(' • '),remaining=v.remaining??(v.phase==='ready'?60:null);
  const status=v.phase==='ready'?'Ready to play':v.phase==='active'?'Time remaining':v.phase==='paused'?'Paused':v.revealed||'Waiting for the judge';
- return '<section class="party-card party-display challenge-display"><p class="challenge-game-title">60 Seconds to Midnight</p><h2 class="challenge-name">'+esc(v.headline)+'</h2><p class="challenge-instructions">'+esc(instructions)+'</p><div class="challenge-turn"><span>'+esc(turn)+'</span><strong>'+esc(activeTeam)+'</strong></div><div class="challenge-time"><p class="challenge-status">'+esc(status)+'</p>'+(remaining!=null?'<div class="party-clock" data-clock>'+esc(remaining)+'</div>':'')+'</div><p class="challenge-supplies">Supplies: '+esc(v.materials||'None')+'</p>'+(host?'<p class="judge-note">Teams are selected in random order, one turn each. The host or a designated judge watches the attempt. Award 3 points only if the challenge is completed within 60 seconds.</p>':'')+'</section>'+scores(v.teams);
+ return '<section class="party-card party-display challenge-display"><p class="challenge-game-title">60 Seconds to Midnight</p><h2 class="challenge-name">'+esc(v.headline)+'</h2><p class="challenge-instructions">'+esc(instructions)+'</p><div class="challenge-turn"><span>'+esc(turn)+'</span><strong>'+esc(activeTeam)+'</strong></div><div class="challenge-time"><p class="challenge-status">'+esc(status)+'</p>'+(remaining!=null?'<div class="party-clock" data-clock>'+esc(remaining)+'</div>':'')+'</div>'+(host?'<p class="judge-note">Teams are selected in random order, one turn each. Teammates can confer; one spokesperson gives answers aloud, one at a time. The host or a designated judge counts valid, non-repeated answers. Award 3 points if the target is reached within 60 seconds.</p>':'')+'</section>'+scores(v.teams);
 }
 function caseDisplay(v,host){
  const s=v.cases,isOpen=s.event?.type==='opened'&&now()<s.event.at+6000,hold=now()<MidnightCases.holdUntil(s),pending=s.phase==='offer'&&now()<s.offerAt;
