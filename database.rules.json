@@ -1,0 +1,36 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$room": {
+        ".read": "auth != null && data.child('owner').val() === auth.uid",
+        ".write": "auth != null && $room.matches(/^[A-Z2-9]{8}$/) && ((!data.exists() && newData.child('owner').val() === auth.uid && newData.child('public').exists()) || data.child('owner').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['owner','public']) && (!data.exists() || newData.child('owner').val() === data.child('owner').val())",
+        "public": {
+          ".read": true,
+          ".validate": "newData.hasChildren(['game','title','teamMap'])"
+        },
+        "members": {
+          "$team": {
+            ".read": "auth != null",
+            ".write": "auth != null && root.child('rooms').child($room).child('public/teamMap').child($team).exists() && newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid)",
+            ".validate": "newData.isString()"
+          }
+        },
+        "answers": {
+          "$token": {
+            "$team": {
+              ".read": "auth != null && root.child('rooms').child($room).child('members').child($team).val() === auth.uid",
+              ".write": "auth != null && !data.exists() && root.child('rooms').child($room).child('members').child($team).val() === auth.uid && root.child('rooms').child($room).child('public/answerOpen').val() === true && root.child('rooms').child($room).child('public/token').val() === $token && now <= root.child('rooms').child($room).child('public/deadline').val()",
+              ".validate": "newData.hasChildren(['value','uid']) && newData.child('uid').val() === auth.uid && newData.child('value').isString() && newData.child('value').val().matches(/^[0-9]{4}$/)",
+              "value": {},
+              "uid": {},
+              "$other": { ".validate": false }
+            }
+          }
+        }
+      }
+    }
+  }
+}

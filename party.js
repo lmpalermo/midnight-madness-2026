@@ -1,0 +1,166 @@
+import {connect} from './party-connection.js';
+const app=document.querySelector('#party'),mode=location.pathname.includes('screen')?'tv':location.pathname.includes('team')?'team':'host',params=new URLSearchParams(location.search),localKey='midnight-party-v2',codePattern=/^[A-Z2-9]{8}$/;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const btn=(label,action,kind='outline',extra='')=>'<button class="'+kind+'" data-act="'+action+'" '+extra+'>'+esc(label)+'</button>';
+const fmt=x=>Number(x).toLocaleString('en-US');
+const local=()=>{try{return JSON.parse(localStorage.getItem(localKey))}catch{return null}};
+let disconnected=false;
+let saved=local(),room=params.get('room')?.toUpperCase()||'',p=mode==='host'?saved?.p:null,net=null,user=null,publicState=null,answers={},members={},teamId=null,busy=false,status='',error='',lastToken='',unsubscribe=[];
+const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('');
+const path=sub=>'rooms/'+room+(sub?'/'+sub:'');
+const ref=sub=>net.ref(net.db,path(sub));
+const url=(page)=>location.origin+'/'+page+'.html?room='+encodeURIComponent(room);
+const now=()=>Date.now();
+const names=()=>p.teams.map(t=>t.name);
+function store(){if(mode==='host'&&p)try{localStorage.setItem(localKey,JSON.stringify({room,p,online:!!net}));}catch{}}
+function listen(sub,fn){unsubscribe.push(net.onValue(ref(sub),snap=>fn(snap.val()),e=>{error=e.message;render()}));}
+function scores(teams){return '<div class="party-scores">'+(teams||[]).map(t=>'<div class="score"><span>'+esc(t.name)+'</span><strong>'+fmt(t.score)+'</strong></div>').join('')+'</div>';}
+function getView(){
+ const g=p.game,d=p.data,v={title:PartyRules.gameNames[g],headline:'',caption:'',phase:d?.phase||'welcome',game:g,teams:p.teams,remaining:null,deadline:null,token:null,answerOpen:false};
+ if(g==='welcome'||g==='finale'){if(g==='finale'){const top=Math.max(...p.teams.map(t=>t.score));v.winners=p.teams.filter(t=>t.score===top).map(t=>t.name);}v.headline=g==='finale'?'The Bruski’s Midnight Mayhem':'Midnight Mayhem';v.caption=g==='finale'?'A toast to our teams and to 2027!':'Good Friends. Bad Decisions. Great Memories.';return v;}
+ if(g==='trivia'){
+  const q=Trivia.questions[d.deck[d.index]];v.teams=d.teams;v.headline=d.phase==='finished'?'Round complete':q.prompt;
+  v.caption='Question '+(d.index+1)+' of '+d.deck.length+' • '+q.category;
+  v.remaining=d.phase==='question'?(d.remaining??0):null;v.deadline=d.phase==='question'?d.deadline:null;
+  if(d.phase==='answer')v.revealed=String(q.year);v.token=p.sessionId+'-year-'+d.index;v.answerOpen=d.phase==='question'&&!!d.deadline&&d.deadline>now();return v;
+ }
+ if(g==='charades'||g==='challenge'){
+  const t=p.teams[d.turn%p.teams.length];v.teams=g==='charades'?d.teams:p.teams.map((t,i)=>({...t,score:d.scores[i]}));v.caption='Turn '+(d.turn+1)+' of '+(p.teams.length*d.rounds)+' • '+t.name;v.remaining=['active','paused'].includes(d.phase)?d.remaining:null;v.deadline=d.deadline;
+  if(d.phase==='finished')v.headline='Round complete';
+  else if(g==='charades')v.headline=d.phase==='ready'?'Choose your actor':d.phase==='review'?'That’s a wrap!':d.phase==='paused'?'Paused':'Guess what your actor is doing!';
+  else {const c=PartyRules.challenges[d.deck[d.turn%d.deck.length]];v.headline=c.name;v.caption+=' • '+c.task;v.materials=c.materials;}
+  if(d.phase==='review'&&g==='challenge'&&d.last)v.revealed=d.last==='success'?'+3 points':'Nice try!';
+  return v;
+ }
+ if(g==='cases'){v.headline=d.phase==='pick'?'Choose your personal case':d.phase==='done'?'Final result':d.phase==='final'?'Keep your case or swap?':d.phase==='offer'?'The offer is coming…':'Open '+d.left+' more '+(d.left===1?'case':'cases');v.caption=d.name+' • Solo Challenge';v.cases=MidnightCases.display(d);v.teams=[];return v;}
+ return v;
+}
+function clean(obj){return JSON.parse(JSON.stringify(obj));}
+function remoteView(v){const out=clean(v);out.teamMap=Object.fromEntries(p.teams.map(t=>[t.id,t.name]));return out;}
+async function publish(){store();const v=getView();publicState=v;if(net){try{await net.set(ref('public'),remoteView(v));status='Connected · room '+room;error='';}catch(e){error='TV sync failed: '+e.message;}}else{localStorage.setItem('midnight-view-'+room,JSON.stringify(v));status='Practice mode · same device only';}render();}
+function display(v,host=false){
+ if(!v)return '<div class="party-display"><h2>Waiting for the host…</h2><p>Leave this screen open.</p></div>';
+ if(v.game==='welcome'||v.game==='finale')return '<section class="party-display party-welcome"><p class="eyebrow">THE BRUSKI’S • RINGING IN 2027</p><h1>Midnight<br><em>Mayhem</em></h1><p class="tagline">'+esc(v.caption)+'</p>'+(v.winners?'<h2>Cheers to '+esc(v.winners.join(' & '))+'!</h2>':'')+'<div class="party-clock" data-newyear></div>'+scores(v.teams)+'</section>';
+ if(v.game==='cases')return caseDisplay(v,host);
+ return '<section class="party-card party-display"><p class="eyebrow">'+esc(v.caption)+'</p><h2 class="question">'+esc(v.headline)+'</h2>'+(v.materials?'<p>Supplies: '+esc(v.materials)+'</p>':'')+(v.revealed?'<div class="party-clock">'+esc(v.revealed)+'</div>':'')+(v.remaining!=null?'<div class="party-clock" data-clock></div>':'')+'</section>'+scores(v.teams);
+}
+function caseDisplay(v,host){
+ const s=v.cases,isOpen=s.event?.type==='opened'&&now()<s.event.at+6000,hold=now()<MidnightCases.holdUntil(s),pending=s.phase==='offer'&&now()<s.offerAt;
+ const cards=MidnightCases.values.map((_,i)=>{let n=i+1,opened=Object.hasOwn(s.opened||{},n),cls='case-card'+(opened?' opened':n===s.chosen?' chosen':'');return host?'<button class="'+cls+'" data-act="case-'+n+'" '+(opened||n===s.chosen||hold||!['pick','open'].includes(s.phase)?'disabled':'')+'>'+n+'</button>':'<div class="'+cls+'">'+n+'</div>';}).join('');
+ const col=a=>'<div class="case-values">'+a.map(x=>'<span class="'+(s.remaining.includes(x)?'':'out')+'">'+fmt(x)+'</span>').join('')+'</div>';
+ const center=s.phase==='done'?'<div><p class="eyebrow">FINAL POINTS</p><div class="party-clock">'+fmt(s.result)+'</div><p>Reserved case: '+fmt(s.reservedValue)+'</p></div>':s.phase==='offer'&&!pending?'<div><p class="eyebrow">TAKE THE OFFER OR KEEP PLAYING</p><div class="party-clock">'+fmt(s.offer)+'</div></div>':'';
+ return '<section class="party-card party-display"><p class="eyebrow">'+esc(v.caption)+'</p><h2>'+esc(s.phase==='offer'&&!pending?'Your offer':v.headline)+'</h2>'+center+'<div class="case-layout">'+col(MidnightCases.values.slice(0,13))+'<div class="case-grid">'+cards+'</div>'+col(MidnightCases.values.slice(13))+'</div></section>'+(isOpen?'<div class="case-reveal"><div><p>CASE '+s.event.case+' OPENED</p><strong>'+fmt(s.event.value)+'</strong><p>Points removed from play</p></div></div>':'');
+}
+function header(){return '<div class="party-head"><h1>'+esc(mode==='host'?'Party Host':publicState?.title||'Midnight Mayhem')+'</h1>'+(mode==='host'?'<span class="party-status">'+esc(status)+'</span>':'')+'</div>';}
+function setup(){
+ app.innerHTML=header()+'<section class="party-card party-setup"><h2>Set up your teams</h2><p>Four or five teams of friends. Choose your names once for the whole evening.</p><form id="setup"><label>Team names · one per line (4–5)</label><textarea rows="5" id="names">Champagne Champions\nMidnight Misfits\nGolden Crew\nParty Legends\nCountdown Crew</textarea><div class="party-actions"><button class="button" type="submit">Create live party</button><button type="button" class="outline" data-act="practice">Practice on this device</button></div></form><p class="party-error">'+esc(error)+'</p><p class="subtle">Live party requires Firebase Realtime Database and anonymous sign-in. Practice uses local storage and does not connect separate devices.</p></section>';
+ document.querySelector('#setup').onsubmit=e=>{e.preventDefault();create(true);};
+ app.querySelector('[data-act=practice]').onclick=()=>create(false);
+}
+async function create(online){
+ if(busy)return;const n=document.querySelector('#names').value.split('\n').map(x=>x.trim()).filter(Boolean);if(n.length<4||n.length>5||n.some(x=>x.length>24)||new Set(n.map(x=>x.toLowerCase())).size!==n.length){error='Enter four or five different names (24 characters maximum).';setup();return;}
+ busy=true;const submit=app.querySelector('button[type=submit]');submit.disabled=true;submit.textContent='Creating…';
+ try{room=code();p=PartyRules.create(n);if(online){net=await connect();user=await net.login();await net.set(ref(''),{owner:user.uid,public:remoteView(getView())});}else net=null;store();await publish();if(net)hostListeners();}
+ catch(e){p=null;net=null;error=e.message;setup();}finally{busy=false;}
+}
+function hostListeners(){unsubscribe.forEach(x=>x());unsubscribe=[];listen('members',v=>{members=v||{};render();});listen('answers',v=>{answers=v||{};render();});}
+function menu(){return '<div class="party-menu">'+[['trivia','Name That Year'],['charades','Countdown Charades'],['challenge','60 Seconds to Midnight'],['cases','Midnight Case Challenge'],['welcome','TV welcome screen'],['finale','Midnight finale']].map(([id,title])=>btn(title+(p.played[id]?' ✓':''),'launch-'+id,'outline',p.played[id]?'disabled':'')).join('')+'</div>';}
+function controls(){
+ const d=p.data,g=p.game;
+ if(['welcome','finale'].includes(g))return menu();
+ if(g==='trivia'){
+  if(d.phase==='finished')return btn('Add scores & return to game menu','finish','button');
+  if(d.phase==='answer')return '<div class="party-controls">'+d.teams.map(t=>btn(t.name+(d.awards.includes(t.id)?' ✓': ' +1'),'award-'+t.id,d.awards.includes(t.id)?'button':'outline')).join('')+btn('Next question','next','button')+'</div>';
+  const sub=answers[getView().token]||{};return '<div class="party-controls">'+btn(d.deadline?'Pause timer':d.remaining===30?'Start 30-second timer':'Resume timer','timer','outline',d.remaining===0?'disabled':'')+btn('Reveal year','reveal','button')+'</div><div class="party-phone-list">'+p.teams.map(t=>'<div><span>'+esc(t.name)+'</span><span>'+esc(sub[t.id]?.value||'Waiting')+'</span></div>').join('')+'</div>';
+ }
+ if(g==='charades'||g==='challenge'){
+  if(d.phase==='finished')return btn('Add scores & return to game menu','finish','button');
+  if(d.phase==='ready')return btn('Start 60 seconds','start','button');
+  if(d.phase==='paused')return btn('Resume','start','button')+btn('Finish turn','end');
+  if(d.phase==='active')return (g==='charades'?'<div class="party-secret">Actor only: '+esc(Charades.prompts[d.deck[d.cursor%d.deck.length]])+'</div>'+btn('Got it +1','correct','button')+btn('Skip','skip')+btn('Undo','undo'):'')+btn('Pause','pause')+btn('Finish turn','end');
+  if(d.phase==='review')return (g==='challenge'?(d.last===null?btn('Completed +3','success','button')+btn('Not completed','miss'):btn('Undo result','undo')+btn('Next team','next','button')):btn('Next team','next','button'));
+ }
+ if(g==='cases'){
+  if(d.phase==='done')return btn('Return to game menu','finish','button');
+  if(d.phase==='offer'&&now()>=d.offerAt)return btn('Accept offer','accept','button')+btn('Keep playing','continue');
+  if(d.phase==='final'&&now()>=MidnightCases.holdUntil(d))return btn('Keep personal case','keep','button')+btn('Swap case','swap');
+ }
+ return '';
+}
+function renderHost(){
+ if(!p){setup();return;}
+ const v=getView();publicState=v;
+ app.innerHTML=header()+'<section class="party-card"><div class="party-head"><div><p class="eyebrow">PARTY ROOM</p><h2>'+esc(room)+'</h2></div><div class="party-actions"><a class="button" target="mayhem-tv" href="'+esc(url('screen'))+'">Open TV screen</a><a class="outline" target="_blank" href="'+esc(url('team'))+'">Team phone link</a></div></div><p class="party-join">TV: <a class="screen-link" href="'+esc(url('screen'))+'" target="_blank">'+esc(url('screen'))+'</a><br>Phones: <a class="screen-link" href="'+esc(url('team'))+'" target="_blank">'+esc(url('team'))+'</a></p><p class="party-error">'+esc(error)+'</p>'+(!net?'<p class="party-status">'+(disconnected?'Live room disconnected — reload to reconnect.':'Practice only: separate devices will not sync.')+'</p>':'<p class="party-status">'+Object.keys(members).length+' / '+p.teams.length+' team phones connected</p>'+p.teams.filter(t=>members[t.id]).map(t=>btn('Release '+t.name+' phone','release-'+t.id)).join(''))+'</section>'+
+ (['welcome','finale'].includes(p.game)?'<h2>Choose a game</h2>'+menu()+scores(p.teams):'<div class="party-head"><h2>'+esc(v.title)+'</h2>'+btn('Back to game menu','menu')+'</div>'+display(v,true)+'<div class="party-controls">'+controls()+'</div>')+
+ '<section class="party-card"><p class="eyebrow">OVERALL TEAM SCORES</p>'+scores(p.teams)+'<div class="party-actions">'+btn('Start a new party','new')+'</div></section>';
+ app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>handle(b.dataset.act));
+ tick();
+}
+async function handle(a){
+ if(busy)return;if(disconnected&&a!=='new'){error='The live connection is unavailable. Reload to reconnect, or start a new party.';render();return;}busy=true;
+ try{
+  const d=p.data,g=p.game;
+  if(a.startsWith('release-')&&net){const id=a.slice(8);if(confirm('Release '+p.teams.find(t=>t.id===id)?.name+' phone so another can join?'))await net.remove(ref('members/'+id));return;}
+  if(a.startsWith('launch-')){
+   const x=a.slice(7);if(p.played[x])return;let data=null;
+   if(x==='trivia')data=Trivia.newGame(names(),12,30);
+   if(x==='charades')data=Charades.create(names(),1,60);
+   if(x==='challenge')data=PartyRules.challenge(names(),1);
+   if(x==='cases'){let n=prompt('Contestant name:');if(n===null)return;data=MidnightCases.create(n.slice(0,40));}
+   p={...p,game:x,data,sessionId:Date.now().toString(36)};
+  }else if(a==='new'){if(!confirm('Start a new party and clear this browser’s scores?'))return;unsubscribe.forEach(x=>x());unsubscribe=[];localStorage.removeItem(localKey);p=null;net=null;disconnected=false;room='';setup();return;}
+  else if(a==='menu'){if(!confirm('Return to the menu? Unfinished game scores will not be counted.'))return;p={...p,game:'welcome',data:null};}
+  else if(a==='finish'){if(g!=='cases'&&d.phase!=='finished')return;p={...PartyRules.finish(p),game:'welcome',data:null};}
+  else if(g==='trivia'){
+   if(a==='timer'){if(d.deadline){d.remaining=Math.max(0,Math.ceil((d.deadline-now())/1000));d.deadline=null;}else if(d.remaining>0)d.deadline=now()+d.remaining*1000;}
+   if(a==='reveal'&&d.phase==='question'){const token=getView().token;if(net){await net.update(ref('public'),{answerOpen:false,deadline:0});answers[token]=(await net.get(ref('answers/'+token))).val()||{};}d.phase='answer';d.deadline=null;const q=Trivia.questions[d.deck[d.index]],sub=answers[token]||{};p.teams.forEach((t,i)=>{if(Number(sub[t.id]?.value)===q.year)p.data=Trivia.award(p.data,i)});}
+   if(a.startsWith('award-'))p.data=Trivia.award(p.data,+a.slice(6));if(a==='next')p.data=Trivia.next(d);
+  }else if(g==='charades')p.data=Charades.act(d,a);
+  else if(g==='challenge')p.data=PartyRules.act(d,a,p.teams.length);
+  else if(g==='cases')p.data=a.startsWith('case-')?MidnightCases.choose(d,+a.slice(5)):MidnightCases.decide(d,a);
+  await publish();
+ }catch(e){error=e.message;render();}finally{busy=false;}
+}
+function renderTV(){app.innerHTML=header()+display(publicState)+(publicState?.game==='welcome'?'<p class="center party-join">TEAM PHONES: '+esc(location.origin+'/team')+' · ROOM <strong>'+esc(room)+'</strong></p>':'')+(!publicState?'<p class="party-error">'+esc(error)+'</p>':'');tick();}
+function phoneRender(){
+ const v=publicState;
+ if(!v){app.innerHTML='<h1>Join the party</h1><p>'+esc(error||'Waiting for the host…')+'</p>';return;}
+ const list=Object.entries(v.teamMap||{});
+ if(!teamId){app.innerHTML='<h1>Choose your team</h1><p>One phone per team. Select your team to submit trivia answers.</p>'+list.map(([id,name])=>btn(name,'join-'+id,'button')).join('')+'<p class="party-error">'+esc(error)+'</p>';app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>claim(b.dataset.act.slice(5)));return;}
+ const name=v.teamMap[teamId];
+ if(v.answerOpen&&v.deadline>now()){
+  if(lastToken===v.token){app.innerHTML='<h1>'+esc(name)+'</h1><p>Answer submitted ✓</p><p>Watch the TV for the reveal.</p>';return;}
+  const prior=app.querySelector('#answer')?.value||'';
+  app.innerHTML='<h1>'+esc(name)+'</h1><p>'+esc(v.headline)+'</p><form id="answer-form"><label for="answer">Enter the year</label><input id="answer" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="1985" value="'+esc(prior)+'"><button class="button">Submit team answer</button></form><p class="party-error">'+esc(error)+'</p><div class="party-clock" data-clock></div>';document.querySelector('#answer-form').onsubmit=submitAnswer;
+ }else app.innerHTML='<h1>'+esc(name)+'</h1><p>'+esc(v.game==='trivia'?'Wait for the next question.':'Watch the TV for '+v.title+'.')+'</p><p class="party-error">'+esc(error)+'</p>';
+ tick();
+}
+async function claim(id){
+ try{const result=await net.runTransaction(ref('members/'+id),old=>!old||old===user.uid?user.uid:undefined);if(!result.committed)throw Error('That team already has a phone. Choose another team or ask the host.');teamId=id;localStorage.setItem('midnight-team-'+room,id);error='';phoneRender();}catch(e){error=e.message;phoneRender();}
+}
+async function submitAnswer(e){
+ e.preventDefault();if(busy)return;busy=true;const v=publicState,value=document.querySelector('#answer').value.trim();if(!/^\d{4}$/.test(value)||!v.answerOpen||now()>v.deadline){busy=false;return;}
+ try{await net.set(ref('answers/'+v.token+'/'+teamId),{value,uid:user.uid});lastToken=v.token;localStorage.setItem('midnight-answer-'+room,lastToken);error='';}catch(e){error=e.message;try{if((await net.get(ref('members/'+teamId))).val()!==user.uid){teamId=null;localStorage.removeItem('midnight-team-'+room);error='Your team phone was released. Choose a team to join again.';}}catch{} }finally{busy=false;phoneRender();}
+}
+function render(){if(mode==='host')renderHost();else if(mode==='tv')renderTV();else phoneRender();}
+function tick(){
+ const v=publicState;if(!v)return;const el=app.querySelector('[data-clock]');if(el)el.textContent=v.deadline?Math.max(0,Math.ceil((v.deadline-now())/1000)):v.remaining;
+ const ny=app.querySelector('[data-newyear]');if(ny){let t=Math.max(0,Math.floor((new Date(2027,0,1)-now())/1000));ny.textContent=t?Math.floor(t/86400)+'d '+[Math.floor(t/3600)%24,Math.floor(t/60)%60,t%60].map(x=>String(x).padStart(2,'0')).join(':'):'Happy New Year!';}
+}
+let lastBoundary='';
+setInterval(()=>{
+ tick();const v=publicState;if(!v)return;
+ if(v.game==='cases'&&v.cases){const s=v.cases,k=s.sequence+':'+(now()>=MidnightCases.holdUntil(s))+':'+(now()>=s.offerAt);if(k!==lastBoundary){lastBoundary=k;render();}}
+ if(mode==='host'&&p&&!busy&&!disconnected&&p.data?.deadline&&now()>=p.data.deadline){const d=p.data;if(p.game==='trivia'){d.remaining=0;d.deadline=null;}else if(p.game==='charades')p.data=Charades.expire(d);else if(p.game==='challenge')p.data=PartyRules.act(d,'expire',p.teams.length);busy=true;publish().finally(()=>busy=false);}
+},250);
+async function init(){
+ if(mode==='host'){
+  if(p&&saved?.room){room=saved.room;if(saved.online){try{net=await connect();user=await net.login();const owner=(await net.get(ref('owner'))).val();if(owner!==user.uid)throw Error('This browser is not the party owner.');await publish();hostListeners();}catch(e){net=null;disconnected=true;error='Live party unavailable: '+e.message;status='Disconnected — start a new party or reconnect';render();}}else{status='Practice mode · same device only';render();}}else setup();
+  return;
+ }
+ if(!codePattern.test(room)){app.innerHTML='<h1>Enter the party room code</h1><form id="room-form"><input maxlength="8" required placeholder="Room code"><button class="button">Connect</button></form>';document.querySelector('#room-form').onsubmit=e=>{e.preventDefault();location.search='?room='+encodeURIComponent(e.target.querySelector('input').value.toUpperCase());};return;}
+ if(mode==='tv'){const getLocal=()=>{try{return JSON.parse(localStorage.getItem('midnight-view-'+room))}catch{return null}};const l=getLocal();if(l){publicState=l;render();window.addEventListener('storage',e=>{if(e.key==='midnight-view-'+room){publicState=getLocal();render()}});return;}}
+ try{net=await connect();if(mode==='team'){user=await net.login();teamId=localStorage.getItem('midnight-team-'+room);if(teamId&&(await net.get(ref('members/'+teamId))).val()!==user.uid)teamId=null;lastToken=localStorage.getItem('midnight-answer-'+room)||'';}listen('public',v=>{publicState=v;render();});}
+ catch(e){error=e.message;render();}
+}
+init();
