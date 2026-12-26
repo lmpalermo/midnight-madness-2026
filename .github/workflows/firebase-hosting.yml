@@ -20,7 +20,7 @@ jobs:
       - name: Prepare public website files
         run: |
           mkdir -p public
-          cp index.html tv.html game.html style.css site.js trivia.js game.js charades.html charades-rules.js charades.js party.html screen.html team.html party.css party.js party-connection.js party-rules.js midnight-cases.js public/
+          cp index.html tv.html game.html style.css site.js trivia.js game.js charades.html charades-rules.js charades.js party.html screen.html team.html party.css party.js party-connection.js party-rules.js midnight-cases.js team-qr.svg public/
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:

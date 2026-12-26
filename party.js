@@ -9,7 +9,9 @@ let saved=local(),room=params.get('room')?.toUpperCase()||'',p=mode==='host'?sav
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('');
 const path=sub=>'rooms/'+room+(sub?'/'+sub:'');
 const ref=sub=>net.ref(net.db,path(sub));
-const url=(page)=>location.origin+'/'+page+'.html?room='+encodeURIComponent(room);
+const url=(page)=>location.origin+'/'+page+'.html'+(!net&&mode==='host'?'?room='+encodeURIComponent(room):'');
+const activeRef=()=>net.ref(net.db,'activeParty');
+let connectionPromise;const getConnection=()=>connectionPromise||(connectionPromise=connect().catch(e=>{connectionPromise=null;throw e;}));
 const now=()=>Date.now();
 const names=()=>p.teams.map(t=>t.name);
 function store(){if(mode==='host'&&p)try{localStorage.setItem(localKey,JSON.stringify({room,p,online:!!net}));}catch{}}
@@ -36,8 +38,8 @@ function getView(){
  return v;
 }
 function clean(obj){return JSON.parse(JSON.stringify(obj));}
-function remoteView(v){const out=clean(v);out.teamMap=Object.fromEntries(p.teams.map(t=>[t.id,t.name]));return out;}
-async function publish(){store();const v=getView();publicState=v;if(net){try{await net.set(ref('public'),remoteView(v));status='Connected · room '+room;error='';}catch(e){error='TV sync failed: '+e.message;}}else{localStorage.setItem('midnight-view-'+room,JSON.stringify(v));status='Practice mode · same device only';}render();}
+function remoteView(v){const out=clean(v);out.showJoin=!!p.showJoin;out.teamMap=Object.fromEntries(p.teams.map(t=>[t.id,t.name]));return out;}
+async function publish(){store();const v=getView();publicState=v;if(net){try{await net.set(ref('public'),remoteView(v));status='Connected · TV following host';error='';}catch(e){error='TV sync failed: '+e.message;}}else{localStorage.setItem('midnight-view-'+room,JSON.stringify(v));status='Practice mode · same device only';}render();}
 function display(v,host=false){
  if(!v)return '<div class="party-display"><h2>Waiting for the host…</h2><p>Leave this screen open.</p></div>';
  if(v.game==='welcome'||v.game==='finale')return '<section class="party-display party-welcome"><p class="eyebrow">THE BRUSKI’S • RINGING IN 2027</p><h1>Midnight<br><em>Mayhem</em></h1><p class="tagline">'+esc(v.caption)+'</p>'+(v.winners?'<h2>Cheers to '+esc(v.winners.join(' & '))+'!</h2>':'')+'<div class="party-clock" data-newyear></div>'+scores(v.teams)+'</section>';
@@ -53,15 +55,15 @@ function caseDisplay(v,host){
 }
 function header(){return '<div class="party-head"><h1>'+esc(mode==='host'?'Party Host':publicState?.title||'Midnight Mayhem')+'</h1>'+(mode==='host'?'<span class="party-status">'+esc(status)+'</span>':'')+'</div>';}
 function setup(){
- app.innerHTML=header()+'<section class="party-card party-setup"><h2>Set up your teams</h2><p>Four or five teams of friends. Choose your names once for the whole evening.</p><form id="setup"><label>Team names · one per line (4–5)</label><textarea rows="5" id="names">Champagne Champions\nMidnight Misfits\nGolden Crew\nParty Legends\nCountdown Crew</textarea><div class="party-actions"><button class="button" type="submit">Create live party</button><button type="button" class="outline" data-act="practice">Practice on this device</button></div></form><p class="party-error">'+esc(error)+'</p><p class="subtle">Live party requires Firebase Realtime Database and anonymous sign-in. Practice uses local storage and does not connect separate devices.</p></section>';
+ app.innerHTML=header()+'<section class="party-card party-setup"><h2>Set up your teams</h2><p>Four or five teams of friends. Choose your names once for the whole evening.</p><form id="setup"><label>Team names · one per line (4–5)</label><textarea rows="5" id="names">Champagne Champions\nMidnight Misfits\nGolden Crew\nParty Legends\nCountdown Crew</textarea><div class="party-actions"><button class="button" type="submit">Sign in / create live party</button><button type="button" class="outline" data-act="practice">Practice on this device</button></div></form><p class="party-error">'+esc(error)+'</p><p class="subtle">Sign in with the authorized Google host account to create a live party. TV and team phones connect automatically. Practice mode works on this device only.</p></section>';
  document.querySelector('#setup').onsubmit=e=>{e.preventDefault();create(true);};
  app.querySelector('[data-act=practice]').onclick=()=>create(false);
 }
 async function create(online){
  if(busy)return;const n=document.querySelector('#names').value.split('\n').map(x=>x.trim()).filter(Boolean);if(n.length<4||n.length>5||n.some(x=>x.length>24)||new Set(n.map(x=>x.toLowerCase())).size!==n.length){error='Enter four or five different names (24 characters maximum).';setup();return;}
  busy=true;const submit=app.querySelector('button[type=submit]');submit.disabled=true;submit.textContent='Creating…';
- try{room=code();p=PartyRules.create(n);if(online){net=await connect();user=await net.login();await net.set(ref(''),{owner:user.uid,public:remoteView(getView())});}else net=null;store();await publish();if(net)hostListeners();}
- catch(e){p=null;net=null;error=e.message;setup();}finally{busy=false;}
+ try{room=code();p=PartyRules.create(n);if(online){net=await getConnection();user=await net.loginHost(true);await net.get(net.ref(net.db,'hostAccess'));await net.set(ref(''),{owner:user.uid,public:remoteView(getView())});await net.set(activeRef(),room);}else net=null;store();await publish();if(net)hostListeners();}
+ catch(e){p=null;net=null;error=/permission.denied|permission_denied/i.test(e.message)?'This Google account is not authorized to host. Sign in using the designated host account.':e.message;setup();}finally{busy=false;}
 }
 function hostListeners(){unsubscribe.forEach(x=>x());unsubscribe=[];listen('members',v=>{members=v||{};render();});listen('answers',v=>{answers=v||{};render();});}
 function menu(){return '<div class="party-menu">'+[['trivia','Name That Year'],['charades','Countdown Charades'],['challenge','60 Seconds to Midnight'],['cases','Midnight Case Challenge'],['welcome','TV welcome screen'],['finale','Midnight finale']].map(([id,title])=>btn(title+(p.played[id]?' ✓':''),'launch-'+id,'outline',p.played[id]?'disabled':'')).join('')+'</div>';}
@@ -90,7 +92,7 @@ function controls(){
 function renderHost(){
  if(!p){setup();return;}
  const v=getView();publicState=v;
- app.innerHTML=header()+'<section class="party-card"><div class="party-head"><div><p class="eyebrow">PARTY ROOM</p><h2>'+esc(room)+'</h2></div><div class="party-actions"><a class="button" target="mayhem-tv" href="'+esc(url('screen'))+'">Open TV screen</a><a class="outline" target="_blank" href="'+esc(url('team'))+'">Team phone link</a></div></div><p class="party-join">TV: <a class="screen-link" href="'+esc(url('screen'))+'" target="_blank">'+esc(url('screen'))+'</a><br>Phones: <a class="screen-link" href="'+esc(url('team'))+'" target="_blank">'+esc(url('team'))+'</a></p><p class="party-error">'+esc(error)+'</p>'+(!net?'<p class="party-status">'+(disconnected?'Live room disconnected — reload to reconnect.':'Practice only: separate devices will not sync.')+'</p>':'<p class="party-status">'+Object.keys(members).length+' / '+p.teams.length+' team phones connected</p>'+p.teams.filter(t=>members[t.id]).map(t=>btn('Release '+t.name+' phone','release-'+t.id)).join(''))+'</section>'+
+ app.innerHTML=header()+'<section class="party-card"><div class="party-head"><div><p class="eyebrow">LIVE TV DISPLAY</p><h2>'+esc(net?'Connected':'Practice')+'</h2></div><div class="party-actions"><a class="button" target="mayhem-tv" href="'+esc(url('screen'))+'">Open TV display</a><a class="outline" target="_blank" href="'+esc(url('team'))+'">Team phone link</a>'+((net&&!['welcome','finale'].includes(p.game))?btn(p.showJoin?'Return TV to game':'Show guest QR on TV','join-display','button'):'')+'</div></div><p class="party-join">TV: <a class="screen-link" href="'+esc(url('screen'))+'" target="_blank">'+esc(url('screen'))+'</a><br>Phones: <a class="screen-link" href="'+esc(url('team'))+'" target="_blank">'+esc(url('team'))+'</a></p><p class="party-error">'+esc(error)+'</p>'+(!net?'<p class="party-status">'+(disconnected?'Live room disconnected — reload to reconnect.':'Practice only: separate devices will not sync.')+'</p>':'<p class="party-status">'+Object.keys(members).length+' / '+p.teams.length+' team phones connected</p>'+p.teams.filter(t=>members[t.id]).map(t=>btn('Release '+t.name+' phone','release-'+t.id)).join(''))+'</section>'+
  (['welcome','finale'].includes(p.game)?'<h2>Choose a game</h2>'+menu()+scores(p.teams):'<div class="party-head"><h2>'+esc(v.title)+'</h2>'+btn('Back to game menu','menu')+'</div>'+display(v,true)+'<div class="party-controls">'+controls()+'</div>')+
  '<section class="party-card"><p class="eyebrow">OVERALL TEAM SCORES</p>'+scores(p.teams)+'<div class="party-actions">'+btn('Start a new party','new')+'</div></section>';
  app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>handle(b.dataset.act));
@@ -100,6 +102,7 @@ async function handle(a){
  if(busy)return;if(disconnected&&a!=='new'){error='The live connection is unavailable. Reload to reconnect, or start a new party.';render();return;}busy=true;
  try{
   const d=p.data,g=p.game;
+  if(a==='join-display'){p={...p,showJoin:!p.showJoin};await publish();return;}
   if(a.startsWith('release-')&&net){const id=a.slice(8);if(confirm('Release '+p.teams.find(t=>t.id===id)?.name+' phone so another can join?'))await net.remove(ref('members/'+id));return;}
   if(a.startsWith('launch-')){
    const x=a.slice(7);if(p.played[x])return;let data=null;
@@ -107,10 +110,10 @@ async function handle(a){
    if(x==='charades')data=Charades.create(names(),1,60);
    if(x==='challenge')data=PartyRules.challenge(names(),1);
    if(x==='cases'){let n=prompt('Contestant name:');if(n===null)return;data=MidnightCases.create(n.slice(0,40));}
-   p={...p,game:x,data,sessionId:Date.now().toString(36)};
-  }else if(a==='new'){if(!confirm('Start a new party and clear this browser’s scores?'))return;unsubscribe.forEach(x=>x());unsubscribe=[];localStorage.removeItem(localKey);p=null;net=null;disconnected=false;room='';setup();return;}
-  else if(a==='menu'){if(!confirm('Return to the menu? Unfinished game scores will not be counted.'))return;p={...p,game:'welcome',data:null};}
-  else if(a==='finish'){if(g!=='cases'&&d.phase!=='finished')return;p={...PartyRules.finish(p),game:'welcome',data:null};}
+   p={...p,game:x,data,showJoin:false,sessionId:Date.now().toString(36)};
+  }else if(a==='new'){if(!confirm('Start a new party and clear this browser’s scores?'))return;if(net&&(await net.get(activeRef())).val()===room)await net.remove(activeRef());unsubscribe.forEach(x=>x());unsubscribe=[];localStorage.removeItem(localKey);p=null;net=null;disconnected=false;room='';publicState=null;members={};answers={};status='';error='';lastBoundary='';setup();return;}
+  else if(a==='menu'){if(!confirm('Return to the menu? Unfinished game scores will not be counted.'))return;p={...p,game:'welcome',data:null,showJoin:false};}
+  else if(a==='finish'){if(g!=='cases'&&d.phase!=='finished')return;p={...PartyRules.finish(p),game:'welcome',data:null,showJoin:false};}
   else if(g==='trivia'){
    if(a==='timer'){if(d.deadline){d.remaining=Math.max(0,Math.ceil((d.deadline-now())/1000));d.deadline=null;}else if(d.remaining>0)d.deadline=now()+d.remaining*1000;}
    if(a==='reveal'&&d.phase==='question'){const token=getView().token;if(net){await net.update(ref('public'),{answerOpen:false,deadline:0});answers[token]=(await net.get(ref('answers/'+token))).val()||{};}d.phase='answer';d.deadline=null;const q=Trivia.questions[d.deck[d.index]],sub=answers[token]||{};p.teams.forEach((t,i)=>{if(Number(sub[t.id]?.value)===q.year)p.data=Trivia.award(p.data,i)});}
@@ -121,7 +124,14 @@ async function handle(a){
   await publish();
  }catch(e){error=e.message;render();}finally{busy=false;}
 }
-function renderTV(){app.innerHTML=header()+display(publicState)+(publicState?.game==='welcome'?'<p class="center party-join">TEAM PHONES: '+esc(location.origin+'/team')+' · ROOM <strong>'+esc(room)+'</strong></p>':'')+(!publicState?'<p class="party-error">'+esc(error)+'</p>':'');tick();}
+function joinView(v){
+ const welcome={game:'welcome',caption:v?'Good Friends. Bad Decisions. Great Memories.':'Waiting for the host to start the party.',teams:v?.teams||[]};
+ return '<div class="join-layout">'+display(welcome)+'<aside class="join-qr"><h2>Join your team</h2><img src="/team-qr.svg" alt="Scan this QR code to join the party" width="300" height="300"><p>Scan with your phone camera</p><p>One phone per team</p><span>midnight-madness-2026.web.app/team</span></aside></div>';
+}
+function renderTV(){
+ const v=publicState;
+ app.innerHTML=(!v||v.game==='welcome'||v.showJoin?joinView(v):header()+display(v))+(!v&&error?'<p class="party-error center">'+esc(error)+'</p>':'');tick();
+}
 function phoneRender(){
  const v=publicState;
  if(!v){app.innerHTML='<h1>Join the party</h1><p>'+esc(error||'Waiting for the host…')+'</p>';return;}
@@ -136,15 +146,15 @@ function phoneRender(){
  tick();
 }
 async function claim(id){
- try{const result=await net.runTransaction(ref('members/'+id),old=>!old||old===user.uid?user.uid:undefined);if(!result.committed)throw Error('That team already has a phone. Choose another team or ask the host.');teamId=id;localStorage.setItem('midnight-team-'+room,id);error='';phoneRender();}catch(e){error=e.message;phoneRender();}
+ const joinedRoom=room;try{const result=await net.runTransaction(ref('members/'+id),old=>!old||old===user.uid?user.uid:undefined);if(!result.committed)throw Error('That team already has a phone. Choose another team or ask the host.');if(room!==joinedRoom)return;teamId=id;localStorage.setItem('midnight-team-'+joinedRoom,id);error='';phoneRender();}catch(e){error=e.message;phoneRender();}
 }
 async function submitAnswer(e){
- e.preventDefault();if(busy)return;busy=true;const v=publicState,value=document.querySelector('#answer').value.trim();if(!/^\d{4}$/.test(value)||!v.answerOpen||now()>v.deadline){busy=false;return;}
- try{await net.set(ref('answers/'+v.token+'/'+teamId),{value,uid:user.uid});lastToken=v.token;localStorage.setItem('midnight-answer-'+room,lastToken);error='';}catch(e){error=e.message;try{if((await net.get(ref('members/'+teamId))).val()!==user.uid){teamId=null;localStorage.removeItem('midnight-team-'+room);error='Your team phone was released. Choose a team to join again.';}}catch{} }finally{busy=false;phoneRender();}
+ e.preventDefault();if(busy)return;busy=true;const joinedRoom=room,v=publicState,value=document.querySelector('#answer').value.trim();if(!/^\d{4}$/.test(value)||!v.answerOpen||now()>v.deadline){busy=false;return;}
+ try{await net.set(ref('answers/'+v.token+'/'+teamId),{value,uid:user.uid});if(room!==joinedRoom)return;lastToken=v.token;localStorage.setItem('midnight-answer-'+joinedRoom,lastToken);error='';}catch(e){error=e.message;try{if((await net.get(ref('members/'+teamId))).val()!==user.uid){teamId=null;localStorage.removeItem('midnight-team-'+room);error='Your team phone was released. Choose a team to join again.';}}catch{} }finally{busy=false;phoneRender();}
 }
 function render(){if(mode==='host')renderHost();else if(mode==='tv')renderTV();else phoneRender();}
 function tick(){
- const v=publicState;if(!v)return;const el=app.querySelector('[data-clock]');if(el)el.textContent=v.deadline?Math.max(0,Math.ceil((v.deadline-now())/1000)):v.remaining;
+ const v=publicState;const el=app.querySelector('[data-clock]');if(el&&v)el.textContent=v.deadline?Math.max(0,Math.ceil((v.deadline-now())/1000)):v.remaining;
  const ny=app.querySelector('[data-newyear]');if(ny){let t=Math.max(0,Math.floor((new Date(2027,0,1)-now())/1000));ny.textContent=t?Math.floor(t/86400)+'d '+[Math.floor(t/3600)%24,Math.floor(t/60)%60,t%60].map(x=>String(x).padStart(2,'0')).join(':'):'Happy New Year!';}
 }
 let lastBoundary='';
@@ -153,14 +163,27 @@ setInterval(()=>{
  if(v.game==='cases'&&v.cases){const s=v.cases,k=s.sequence+':'+(now()>=MidnightCases.holdUntil(s))+':'+(now()>=s.offerAt);if(k!==lastBoundary){lastBoundary=k;render();}}
  if(mode==='host'&&p&&!busy&&!disconnected&&p.data?.deadline&&now()>=p.data.deadline){const d=p.data;if(p.game==='trivia'){d.remaining=0;d.deadline=null;}else if(p.game==='charades')p.data=Charades.expire(d);else if(p.game==='challenge')p.data=PartyRules.act(d,'expire',p.teams.length);busy=true;publish().finally(()=>busy=false);}
 },250);
+let stopRoom=null,roomEpoch=0;
+async function followRoom(next){
+ const epoch=++roomEpoch;if(stopRoom){stopRoom();stopRoom=null;}room=codePattern.test(next||'')?next:'';publicState=null;teamId=null;lastToken='';error='';render();
+ if(!room)return;
+ const thisRoom=room;
+ if(mode==='team'){
+  const previous=localStorage.getItem('midnight-team-'+thisRoom);
+  if(previous){try{const owner=(await net.get(net.ref(net.db,'rooms/'+thisRoom+'/members/'+previous))).val();if(epoch!==roomEpoch)return;if(owner===user.uid)teamId=previous;}catch{}}
+  if(epoch!==roomEpoch)return;lastToken=localStorage.getItem('midnight-answer-'+thisRoom)||'';
+ }
+ stopRoom=net.onValue(net.ref(net.db,'rooms/'+thisRoom+'/public'),snap=>{if(epoch!==roomEpoch)return;publicState=snap.val();render();},e=>{if(epoch!==roomEpoch)return;error=e.message;render();});
+}
 async function init(){
  if(mode==='host'){
-  if(p&&saved?.room){room=saved.room;if(saved.online){try{net=await connect();user=await net.login();const owner=(await net.get(ref('owner'))).val();if(owner!==user.uid)throw Error('This browser is not the party owner.');await publish();hostListeners();}catch(e){net=null;disconnected=true;error='Live party unavailable: '+e.message;status='Disconnected — start a new party or reconnect';render();}}else{status='Practice mode · same device only';render();}}else setup();
+  getConnection().catch(()=>{});
+  if(p&&saved?.room){room=saved.room;if(saved.online){try{net=await getConnection();user=await net.loginHost(false);await net.get(net.ref(net.db,'hostAccess'));const owner=(await net.get(ref('owner'))).val();if(owner!==user.uid)throw Error('This browser is not the party owner.');const active=(await net.get(activeRef())).val();if(active&&active!==room)throw Error('A different live party is active.');await net.set(activeRef(),room);await publish();hostListeners();}catch(e){net=null;disconnected=true;error='Live party unavailable: '+e.message;status='Disconnected — start a new party or reconnect';render();}}else{status='Practice mode · same device only';render();}}else setup();
   return;
  }
- if(!codePattern.test(room)){app.innerHTML='<h1>Enter the party room code</h1><form id="room-form"><input maxlength="8" required placeholder="Room code"><button class="button">Connect</button></form>';document.querySelector('#room-form').onsubmit=e=>{e.preventDefault();location.search='?room='+encodeURIComponent(e.target.querySelector('input').value.toUpperCase());};return;}
- if(mode==='tv'){const getLocal=()=>{try{return JSON.parse(localStorage.getItem('midnight-view-'+room))}catch{return null}};const l=getLocal();if(l){publicState=l;render();window.addEventListener('storage',e=>{if(e.key==='midnight-view-'+room){publicState=getLocal();render()}});return;}}
- try{net=await connect();if(mode==='team'){user=await net.login();teamId=localStorage.getItem('midnight-team-'+room);if(teamId&&(await net.get(ref('members/'+teamId))).val()!==user.uid)teamId=null;lastToken=localStorage.getItem('midnight-answer-'+room)||'';}listen('public',v=>{publicState=v;render();});}
- catch(e){error=e.message;render();}
+ if(mode==='tv'&&codePattern.test(room)){const getLocal=()=>{try{return JSON.parse(localStorage.getItem('midnight-view-'+room))}catch{return null}};const l=getLocal();if(l){publicState=l;render();window.addEventListener('storage',e=>{if(e.key==='midnight-view-'+room){publicState=getLocal();render()}});return;}}
+ try{net=await getConnection();if(mode==='team')user=await net.login();
+  net.onValue(activeRef(),snap=>{followRoom(snap.val());},e=>{error=e.message;render();});
+ }catch(e){error=e.message;render();}
 }
 init();

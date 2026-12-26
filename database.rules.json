@@ -5,7 +5,7 @@
     "rooms": {
       "$room": {
         ".read": "auth != null && data.child('owner').val() === auth.uid",
-        ".write": "auth != null && $room.matches(/^[A-Z2-9]{8}$/) && ((!data.exists() && newData.child('owner').val() === auth.uid && newData.child('public').exists()) || data.child('owner').val() === auth.uid)",
+        ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === root.child('config/hostEmail').val() && $room.matches(/^[A-Z2-9]{8}$/) && ((!data.exists() && newData.child('owner').val() === auth.uid && newData.child('public').exists()) || data.child('owner').val() === auth.uid)",
         ".validate": "newData.hasChildren(['owner','public']) && (!data.exists() || newData.child('owner').val() === data.child('owner').val())",
         "public": {
           ".read": true,
@@ -26,11 +26,22 @@
               ".validate": "newData.hasChildren(['value','uid']) && newData.child('uid').val() === auth.uid && newData.child('value').isString() && newData.child('value').val().matches(/^[0-9]{4}$/)",
               "value": {},
               "uid": {},
-              "$other": { ".validate": false }
+              "$other": {
+                ".validate": false
+              }
             }
           }
         }
       }
+    },
+    "activeParty": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === root.child('config/hostEmail').val() && (!newData.exists() || (newData.isString() && newData.val().matches(/^[A-Z2-9]{8}$/) && root.child('rooms').child(newData.val()).child('owner').val() === auth.uid))",
+      ".validate": "newData.isString()"
+    },
+    "hostAccess": {
+      ".read": "auth != null && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === root.child('config/hostEmail').val()",
+      ".write": false
     }
   }
 }
