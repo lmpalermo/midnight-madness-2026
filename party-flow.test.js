@@ -48,3 +48,17 @@ test('each game opens its own QR registration before starting',async()=>{
   await h.run("handle('start-game')");assert.equal(h.run('getView().registration'),false);
  }
 });
+test('challenge board separates readable directions, current team, timer, and judge controls',async()=>{
+ const h=browser('/party');h.run("p=PartyRules.create(['A','B','C','D']); room='ABCDEFGH'");
+ await h.run("handle('launch-challenge')");await h.run("handle('start-game')");
+ h.run("p.data.deck[0]=8;p.data.teamOrder=[0,1,2,3];renderHost()");
+ const v=h.run('remoteView(getView())');assert.equal(v.activeTeam,'A');assert.equal(v.headline,'Alphabet Race');assert.equal(v.remaining,60);assert.equal(v.turnNumber,1);
+ assert.match(h.app.innerHTML,/designated judge/);assert.match(h.app.innerHTML,/Start Team’s 60 Seconds/);
+ const tv=browser('/screen');tv.ctx.v=v;tv.run('publicState=v;renderTV()');
+ assert.match(tv.app.innerHTML,/challenge-name[^>]*>Alphabet Race<\/h2><p class="challenge-instructions">Name one food for each letter A through J in order/);
+ assert.match(tv.app.innerHTML,/Turn 1 of 4/);assert.match(tv.app.innerHTML,/Ready to play/);assert.doesNotMatch(tv.app.innerHTML,/designated judge/);
+ await h.run("handle('start')");await h.run("handle('end')");
+ assert.match(h.app.innerHTML,/Completed \+3 Points/);assert.match(h.app.innerHTML,/Not Completed · 0 Points/);
+ await h.run("handle('success')");assert.equal(h.run('p.data.scores[0]'),3);
+ await h.run("handle('next')");assert.equal(h.run('getView().activeTeam'),'B');assert.equal(h.run('getView().remaining'),60);
+});
