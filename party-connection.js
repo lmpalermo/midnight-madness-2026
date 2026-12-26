@@ -3,7 +3,8 @@ export async function connect() {
  const res=await fetch('/__/firebase/init.json',{cache:'no-store'});
  if(!res.ok)throw Error('Firebase Hosting configuration is unavailable.');
  const config=await res.json();if(config.projectId!=='midnight-madness-2026')throw Error('Unexpected Firebase project.');
- if(!config.databaseURL)throw Error('Realtime Database is not configured. Create it in the Midnight Madness Firebase project first.');
+ // Hosting's reserved config may lag provisioning; this is the verified us-central1 database for this project.
+ config.databaseURL='https://midnight-madness-2026-default-rtdb.firebaseio.com';
  const [A,B,C]=await Promise.all([
  import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js'),
  import('https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js'),
