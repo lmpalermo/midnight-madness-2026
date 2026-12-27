@@ -62,3 +62,6 @@
 .challenge-ready .challenge-ready-team{font-size:clamp(48px,8vw,130px);line-height:1.08;overflow-wrap:anywhere;max-width:100%;margin:0;color:var(--cream)}
 .tv-screen .challenge-ready{min-height:70vh!important}
 @media(max-width:680px){.challenge-ready .challenge-ready-team{font-size:clamp(36px,8vw,58px)}}
+/* Keep the host's reveal control close to the selected team on tablets. */
+.party-body:not(.tv-screen) .challenge-ready{min-height:0!important;padding:18px}
+.party-body:not(.tv-screen) .challenge-ready .challenge-ready-team{font-size:clamp(32px,5vw,60px)}
