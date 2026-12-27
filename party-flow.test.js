@@ -99,3 +99,44 @@ test('solo case challenge can end during play without affecting team totals',asy
  await h.run("handle('launch-cases')");await h.run("handle('start-game')");await h.run("handle('end-game')");assert.match(h.app.innerHTML,/Confirm End Game/);await h.run("handle('end-discard')");
  assert.equal(h.run('getView().screen'),'games');assert.equal(h.run('p.teams[0].score'),7);assert.equal(h.run('!!p.played.cases'),false);
 });
+
+test('Continue Game restores every game without new registration or lost progress',async()=>{
+ for(const id of ['trivia','charades','challenge','cases']){
+  const h=browser('/party');h.run("p=PartyRules.create(['A','B','C','D']);room='ABCDEFGH';p.teams[0].score=7;members={t0:'uid'}");
+  await h.run("handle('launch-"+id+"')");await h.run("handle('start-game')");
+  const snapshot=h.run('JSON.stringify(p.data)'),session=h.run('p.sessionId');
+  for(const screen of ['welcome','games','finale']){
+   await h.run("handle('screen-"+screen+"')");
+   assert.match(h.app.innerHTML,/data-act="continue-game"[^>]*>Continue Game<\/button><button[^>]*data-act="end-game"/);
+   await h.run("handle('continue-game')");
+   const v=h.run('remoteView(getView())');
+   assert.equal(v.screen,'game');assert.equal(v.game,id);assert.equal(v.registration,false);
+   assert.equal(h.run('JSON.stringify(p.data)'),snapshot);assert.equal(h.run('p.sessionId'),session);
+   assert.equal(h.run('room'),'ABCDEFGH');assert.equal(h.run('members.t0'),'uid');assert.equal(h.run('p.teams[0].score'),7);
+   const tv=browser('/screen');tv.ctx.v=v;tv.run('publicState=v;renderTV()');assert.doesNotMatch(tv.app.innerHTML,/team-qr.svg/);
+  }
+  await h.run("handle('join-display')");await h.run("handle('screen-games')");await h.run("handle('continue-game')");
+  assert.equal(h.run('p.registration'),false);assert.equal(h.run('p.rejoining'),false);assert.equal(h.run('JSON.stringify(p.data)'),snapshot);
+ }
+});
+test('return before first game start does not bypass initial registration',async()=>{
+ const h=browser('/party');h.run("p=PartyRules.create(['A','B','C','D']);room='ABCDEFGH'");
+ await h.run("handle('launch-challenge')");await h.run("handle('screen-welcome')");
+ assert.match(h.app.innerHTML,/Return to Registration/);
+ await h.run("handle('continue-game')");
+ assert.equal(h.run('p.registration'),true);assert.equal(h.run('p.data'),null);assert.equal(h.run('getView().screen'),'game');
+});
+test('leaving a timed game pauses its clock, continuing keeps the round and manual resume',async()=>{
+ for(const id of ['trivia','charades','challenge']){
+  const h=browser('/party');h.run("p=PartyRules.create(['A','B','C','D']);room='ABCDEFGH'");
+  await h.run("handle('launch-"+id+"')");await h.run("handle('start-game')");
+  const start=id==='trivia'?'timer':'start';
+  await h.run("handle('"+start+"')");h.run('p.data.deadline=Date.now()+18000');
+  await h.run("handle('screen-welcome')");
+  assert.equal(h.run('p.data.deadline'),null);assert.equal(h.run('p.data.remaining'),18);
+  const snapshot=h.run('JSON.stringify(p.data)');
+  await h.run("handle('continue-game')");
+  assert.equal(h.run('JSON.stringify(p.data)'),snapshot);assert.match(h.app.innerHTML,/Resume/);
+  await h.run("handle('"+start+"')");assert.ok(h.run('p.data.deadline')>Date.now());
+ }
+});
