@@ -1,10 +1,10 @@
-import {connect} from './party-connection.js?v=nye7';
+import {connect} from './party-connection.js?v=nye8';
 const app=document.querySelector('#party'),mode=location.pathname.includes('screen')?'tv':location.pathname.includes('team')?'team':'host',params=new URLSearchParams(location.search),localKey='midnight-party-v2',codePattern=/^[A-Z2-9]{8}$/;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(label,action,kind='outline',extra='')=>'<button class="'+kind+'" data-act="'+action+'" '+extra+'>'+esc(label)+'</button>';
 const fmt=x=>Number(x).toLocaleString('en-US');
 const local=()=>{try{return JSON.parse(localStorage.getItem(localKey))}catch{return null}};
-let disconnected=false;
+let disconnected=false,endPending=false;
 let saved=local(),room=params.get('room')?.toUpperCase()||'',p=mode==='host'?saved?.p:null,net=null,user=null,publicState=null,answers={},members={},teamId=null,busy=false,status='',error='',lastToken='',unsubscribe=[];
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('');
 const path=sub=>'rooms/'+room+(sub?'/'+sub:'');
@@ -77,7 +77,7 @@ async function create(online){
  catch(e){p=null;net=null;error=/permission.denied|permission_denied/i.test(e.message)?'This Google account is not authorized to host. Sign in using the designated host account.':e.message;setup();}finally{busy=false;}
 }
 function hostListeners(){unsubscribe.forEach(x=>x());unsubscribe=[];listen('members',v=>{members=v||{};if(net)net.update(ref('public'),{connectedTeams:Object.keys(members)}).catch(e=>{error=e.message;render();});render();});listen('answers',v=>{answers=v||{};render();});}
-function menu(){return '<div class="party-menu">'+gameList.map(([id,title,description])=>'<button class="game-select outline" data-act="launch-'+id+'" '+(p.played[id]?'disabled':'')+'><strong>'+esc(title)+(p.played[id]?' ✓':'')+'</strong><span>'+esc(description)+'</span></button>').join('')+'</div>';}
+function menu(){return '<div class="party-menu">'+gameList.map(([id,title,description])=>'<button class="game-select outline" data-act="launch-'+id+'" '+((p.played[id]||(isGame(p.game)&&p.game!==id))?'disabled':'')+'><strong>'+esc(title)+(p.played[id]?' ✓':'')+'</strong><span>'+esc(description)+'</span></button>').join('')+'</div>';}
 function availableView(v){return '<section class="party-display available-games"><p class="eyebrow">THE BRUSKI’S MIDNIGHT MAYHEM</p><h1>Available <em>Games</em></h1><div class="available-grid">'+gameList.map(([id,title,description])=>'<article class="available-game '+(v?.played?.[id]?'completed':'')+'"><p class="eyebrow">'+(id==='cases'?'SOLO CHALLENGE':'TEAM GAME')+'</p><h2>'+esc(title)+'</h2><p>'+esc(description)+'</p>'+(v?.played?.[id]?'<span>Completed ✓</span>':'')+'</article>').join('')+'</div></section>';}
 function teamRoster(v,host=false){const ready=new Set(v.connectedTeams||[]);return '<div class="team-roster">'+Object.entries(v.teamMap||{}).map(([id,name])=>'<div class="team-row"><strong>'+esc(name)+'</strong><span class="'+(ready.has(id)?'ready':'waiting')+'">'+(ready.has(id)?'✓ Connected':'Waiting')+'</span>'+(host&&ready.has(id)?btn('Release phone','release-'+id):'')+'</div>').join('')+'</div>';}
 function registrationView(v){const solo=v.game==='cases';return '<div class="join-layout game-registration"><section class="party-display registration-title"><p class="eyebrow">'+(solo?'SOLO CHALLENGE':'TEAM GAME REGISTRATION')+'</p><h1>'+esc(v.title)+'</h1><p class="tagline">'+esc(gameList.find(([id])=>id===v.game)?.[2]||'')+'</p>'+(solo?'<p>One contestant will play at a time. Team phones are optional.</p>':teamRoster(v))+'<p class="registration-wait">Waiting for the host to start the game</p></section><aside class="join-qr"><h2>Join your team</h2><img src="/team-qr.svg" alt="Scan this QR code to join the selected game" width="300" height="300"><p>Scan with your phone camera</p><p>One phone per team</p><span>midnight-madness-2026.web.app/team</span></aside></div>';}
@@ -103,12 +103,24 @@ function controls(){
  }
  return '';
 }
+function endGamePanel(v){
+ if(!isGame(p.game))return '';
+ const saveable=!!p.data&&p.game!=='cases';
+ return '<div class="active-game-bar"><div><p class="eyebrow">SELECTED GAME</p><strong>'+esc(v.title)+'</strong></div>'+btn('End Game','end-game','end-game-button')+'</div>'+
+ (endPending?'<section class="end-game-panel" role="region" aria-label="Confirm ending game"><h3>End '+esc(v.title)+'?</h3><p>The TV will show Available Games. All team registrations and previous game scores stay intact.</p>'+(saveable?'<p>Keep points already awarded in this game and mark it complete, or discard this game’s points so you can play it again.</p>':'')+'<div class="party-actions">'+(saveable?btn('End & Keep Points','end-keep','button')+btn('End & Discard Round','end-discard','end-game-button'):btn('Confirm End Game','end-discard','end-game-button'))+btn('Cancel','end-cancel','outline')+'</div></section>':'');
+}
+function endCurrentGame(keep){
+ if(!isGame(p.game))return;
+ if(keep&&p.data&&p.game!=='cases')p=PartyRules.finish(p);
+ p={...p,game:'welcome',data:null,registration:false,rejoining:false,screen:'games'};
+ endPending=false;lastBoundary='';
+}
 function renderHost(){
  if(!p){setup();return;}
  const v=remoteView(getView());publicState=v;const screen=screenFor(p),game=isGame(p.game),label=screen==='welcome'?'Welcome Screen':screen==='games'?'Available Games':screen==='finale'?'Midnight Finale':v.title+(p.registration?' • Registration':'');
  const tvButton=(label,action,active)=>btn(label,action,active?'button':'outline');
- app.innerHTML=header()+'<section class="party-card control-center"><div class="party-head"><div><p class="eyebrow">TV IS SHOWING</p><h2>'+esc(label)+'</h2></div><a class="outline tv-open" target="mayhem-tv" href="'+esc(url('screen'))+'">Open TV display</a></div><div class="party-actions tv-controls">'+tvButton('Show Welcome Screen','screen-welcome',screen==='welcome')+tvButton('Show Available Games','screen-games',screen==='games')+(game?tvButton('Show '+v.title,'screen-game',screen==='game'):'')+tvButton('Show Midnight Finale','screen-finale',screen==='finale')+'</div><p class="party-error">'+esc(error)+'</p>'+(!net?'<p class="party-status">'+(disconnected?'Live room disconnected — reload to reconnect.':'Practice only: separate devices will not sync.')+'</p>':'')+'</section>'+
- (screen!=='game'||!game?'<section class="party-card"><h2>Available Games</h2>'+menu()+'</section>':p.registration?'<section class="party-card"><p class="eyebrow">GAME REGISTRATION</p><h2>'+esc(v.title)+'</h2><p>'+(p.game==='cases'?'Choose one contestant and start when ready.':'Ask one captain from each team to scan the TV QR code.')+'</p>'+teamRoster(v,true)+'<div class="party-actions">'+btn(p.rejoining?'Return to Game':'Start Game','start-game','button')+'</div></section>':'<div class="party-head"><h2>'+esc(v.title)+'</h2>'+btn('End Game / Return to Games','menu')+'</div>'+display(v,true)+'<div class="party-controls">'+controls()+'</div><div class="party-actions">'+btn('Show Game QR','join-display')+'</div>')+
+ app.innerHTML=header()+'<section class="party-card control-center"><div class="party-head"><div><p class="eyebrow">TV IS SHOWING</p><h2>'+esc(label)+'</h2></div><a class="outline tv-open" target="mayhem-tv" href="'+esc(url('screen'))+'">Open TV display</a></div><div class="party-actions tv-controls">'+tvButton('Show Welcome Screen','screen-welcome',screen==='welcome')+tvButton('Show Available Games','screen-games',screen==='games')+(game?tvButton('Show '+v.title,'screen-game',screen==='game'):'')+tvButton('Show Midnight Finale','screen-finale',screen==='finale')+'</div>'+endGamePanel(v)+'<p class="party-error">'+esc(error)+'</p>'+(!net?'<p class="party-status">'+(disconnected?'Live room disconnected — reload to reconnect.':'Practice only: separate devices will not sync.')+'</p>':'')+'</section>'+
+ (screen!=='game'||!game?'<section class="party-card"><h2>Available Games</h2>'+(game?'<p>End the selected game before choosing another.</p>':'')+menu()+'</section>':p.registration?'<section class="party-card"><p class="eyebrow">GAME REGISTRATION</p><h2>'+esc(v.title)+'</h2><p>'+(p.game==='cases'?'Choose one contestant and start when ready.':'Ask one captain from each team to scan the TV QR code.')+'</p>'+teamRoster(v,true)+'<div class="party-actions">'+btn(p.rejoining?'Return to Game':'Start Game','start-game','button')+'</div></section>':'<div class="party-head"><h2>'+esc(v.title)+'</h2></div>'+display(v,true)+'<div class="party-controls">'+controls()+'</div><div class="party-actions">'+btn('Show Game QR','join-display')+'</div>')+
  '<section class="party-card"><p class="eyebrow">OVERALL TEAM SCORES</p>'+scores(p.teams)+'<div class="party-actions">'+btn('Start a new party','new')+'</div></section>';
  app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>handle(b.dataset.act));
  tick();
@@ -117,6 +129,9 @@ async function handle(a){
  if(busy)return;if(disconnected&&a!=='new'){error='The live connection is unavailable. Reload to reconnect, or start a new party.';render();return;}busy=true;
  try{
   const d=p.data,g=p.game;
+  if(a==='end-game'||a==='menu'){if(isGame(g)){endPending=true;render();}return;}
+  if(a==='end-cancel'){endPending=false;render();return;}
+  if(a==='end-keep'||a==='end-discard'){if(!endPending||!isGame(g))return;endCurrentGame(a==='end-keep');await publish();return;}
   if(a.startsWith('screen-')){p={...p,screen:a.slice(7)};await publish();return;}
   if(a==='join-display'){if(d?.deadline&&g==='trivia'){d.remaining=Math.max(0,Math.ceil((d.deadline-now())/1000));d.deadline=null;}else if(d?.deadline&&g==='charades')p.data=Charades.act(d,'pause');else if(d?.deadline&&g==='challenge')p.data=PartyRules.act(d,'pause',p.teams.length);p={...p,registration:true,rejoining:true,screen:'game'};await publish();return;}
   if(a==='start-game'&&p.registration){if(p.rejoining){p={...p,registration:false,rejoining:false,screen:'game'};await publish();return;}let data=null;
@@ -128,11 +143,10 @@ async function handle(a){
   if(a.startsWith('release-')&&net){const id=a.slice(8);if(confirm('Release '+p.teams.find(t=>t.id===id)?.name+' phone so another can join?'))await net.remove(ref('members/'+id));return;}
   if(a.startsWith('launch-')){
    const x=a.slice(7);if(p.played[x]||!isGame(x))return;if(isGame(g)&&g===x){p={...p,screen:'game'};await publish();return;}
-   if(isGame(g)&&p.data&&!confirm('Switch games? Unfinished game scores will not be counted.'))return;
+   if(isGame(g)){error='End the selected game before choosing another.';render();return;}
    p={...p,game:x,data:null,registration:true,rejoining:false,screen:'game',sessionId:Date.now().toString(36)};
-  }else if(a==='new'){if(!confirm('Start a new party and clear this browser’s scores?'))return;if(net&&(await net.get(activeRef())).val()===room)await net.remove(activeRef());unsubscribe.forEach(x=>x());unsubscribe=[];localStorage.removeItem(localKey);p=null;net=null;disconnected=false;room='';publicState=null;members={};answers={};status='';error='';lastBoundary='';setup();return;}
-  else if(a==='menu'){if(!confirm('Return to the menu? Unfinished game scores will not be counted.'))return;p={...p,game:'welcome',data:null,registration:false,rejoining:false,screen:'games'};}
-  else if(a==='finish'){if(g!=='cases'&&d.phase!=='finished')return;p={...PartyRules.finish(p),game:'welcome',data:null,registration:false,rejoining:false,screen:'games'};}
+  }else if(a==='new'){if(!confirm('Start a new party and clear this browser’s scores?'))return;if(net&&(await net.get(activeRef())).val()===room)await net.remove(activeRef());unsubscribe.forEach(x=>x());unsubscribe=[];localStorage.removeItem(localKey);p=null;net=null;disconnected=false;room='';publicState=null;members={};answers={};status='';error='';lastBoundary='';endPending=false;setup();return;}
+  else if(a==='finish'){if(!d||(g!=='cases'&&d.phase!=='finished')||(g==='cases'&&d.phase!=='done'))return;endCurrentGame(true);}
   else if(g==='trivia'){
    if(a==='timer'){if(d.deadline){d.remaining=Math.max(0,Math.ceil((d.deadline-now())/1000));d.deadline=null;}else if(d.remaining>0)d.deadline=now()+d.remaining*1000;}
    if(a==='reveal'&&d.phase==='question'){const token=getView().token;if(net){await net.update(ref('public'),{answerOpen:false,deadline:0});answers[token]=(await net.get(ref('answers/'+token))).val()||{};}d.phase='answer';d.deadline=null;const q=Trivia.questions[d.deck[d.index]],sub=answers[token]||{};p.teams.forEach((t,i)=>{if(Number(sub[t.id]?.value)===q.year)p.data=Trivia.award(p.data,i)});}
@@ -153,7 +167,7 @@ function phoneRender(){
  const v=publicState;
  if(!v){app.innerHTML='<h1>Join the party</h1><p>'+esc(error||'Waiting for the host…')+'</p>';return;}
  const list=Object.entries(v.teamMap||{});
- if(!isGame(v.game)){app.innerHTML='<h1>Midnight Mayhem</h1><p>Waiting for the host to select a game.</p>';return;}
+ if(!isGame(v.game)){app.innerHTML='<h1>'+esc(v.teamMap?.[teamId]||'Midnight Mayhem')+'</h1><p>Waiting for the host to select a game.</p>';return;}
  if(teamId&&!v.teamMap?.[teamId])teamId=null;
  if(!teamId){app.innerHTML='<p class="eyebrow">'+esc(v.title)+'</p><h1>Choose your team</h1><p>One phone per team.</p>'+list.map(([id,name])=>btn(name,'join-'+id,'button')).join('')+'<p class="party-error">'+esc(error)+'</p>';app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>claim(b.dataset.act.slice(5)));return;}
  const name=v.teamMap[teamId];

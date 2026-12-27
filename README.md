@@ -7,7 +7,7 @@ Party site for 20–30 guests. Four or five teams use the same team names across
 2. On the laptop connected to the TV, open `screen.html` (or `tv.html`) once and use full screen. No code or sign-in is needed; it automatically follows the live party.
 3. Use Show Welcome Screen or Show Available Games from the host tablet. Selecting a game displays its own registration screen with a QR code and team connection status.
 4. One captain per team scans the QR or opens `/team`, selects a team, and waits. The host presses Start Game when ready. Connected captains stay on their team for the rest of the party. Phones are optional for the solo case game.
-5. The host can show the game QR again, return to the game, or switch the TV to the welcome screen or games menu. Completed team rounds contribute their points exactly once.
+5. The host can show the game QR again, return to the game, or switch the TV to the welcome screen or games menu. Use the red End Game button at any stage (including registration) to return the TV and guest phones to the lobby without resetting the party. For an unfinished team game, choose whether to retain earned points and mark the game complete or discard the current round and allow replay. Completed team rounds contribute their points exactly once.
 
 - **Name That Year**: 12 shuffled clues, 30 seconds per clue, one point per correct team; phone answers automatically checked when revealed, manual score toggle.
 - **Countdown Charades**: one 60-second turn per team; prompts are private on the host device; one point per correct guess.

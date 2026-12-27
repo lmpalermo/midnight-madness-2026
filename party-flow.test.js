@@ -37,7 +37,7 @@ test('host switches welcome, available games, registration and gameplay',async()
  await h.run("handle('screen-game')");assert.equal(h.run('getView().headline'),question);
  await h.run("handle('join-display')");assert.equal(h.run('getView().registration'),true);
  await h.run("handle('start-game')");assert.equal(h.run('getView().headline'),question);
- await h.run("handle('menu')");assert.equal(h.run('getView().screen'),'games');
+ await h.run("handle('end-game')");await h.run("handle('end-discard')");assert.equal(h.run('getView().screen'),'games');
 });
 test('each game opens its own QR registration before starting',async()=>{
  for(const id of ['charades','challenge','cases']){
@@ -61,4 +61,37 @@ test('challenge board separates readable directions, current team, timer, and ju
  assert.match(h.app.innerHTML,/Completed \+3 Points/);assert.match(h.app.innerHTML,/Not Completed · 0 Points/);
  await h.run("handle('success')");assert.equal(h.run('p.data.scores[0]'),3);
  await h.run("handle('next')");assert.equal(h.run('getView().activeTeam'),'B');assert.equal(h.run('getView().remaining'),60);
+});
+
+test('host can end every registration without resetting the room or teams',async()=>{
+ for(const id of ['trivia','charades','challenge','cases']){
+  const h=browser('/party');h.run("p=PartyRules.create(['A','B','C','D']);room='ABCDEFGH';p.teams[0].score=9;members={t0:'uid'}");
+  await h.run("handle('launch-"+id+"')");assert.match(h.app.innerHTML,/data-act="end-game"/);
+  await h.run("handle('end-game')");assert.match(h.app.innerHTML,/Confirm End Game/);
+  await h.run("handle('end-cancel')");assert.equal(h.run('getView().registration'),true);
+  await h.run("handle('screen-welcome')");assert.match(h.app.innerHTML,/data-act="end-game"/);
+  await h.run("handle('end-game')");await h.run("handle('end-discard')");
+  const v=h.run('remoteView(getView())');assert.equal(v.game,'welcome');assert.equal(v.screen,'games');assert.equal(v.registration,false);assert.equal(v.answerOpen,false);assert.equal(v.teamMap.t0,'A');assert.equal(v.teams[0].score,9);assert.equal(h.run('room'),'ABCDEFGH');assert.equal(h.run('members.t0'),'uid');
+  const tv=browser('/screen');tv.ctx.v=v;tv.run('publicState=v;renderTV()');assert.match(tv.app.innerHTML,/Available/);assert.doesNotMatch(tv.app.innerHTML,/team-qr.svg/);assert.doesNotMatch(tv.app.innerHTML,/End Game/);
+  const phone=browser('/team');phone.ctx.v=v;phone.run("publicState=v;teamId='t0';phoneRender()");assert.match(phone.app.innerHTML,/Waiting for the host to select a game/);assert.match(phone.app.innerHTML,/<h1>A<\/h1>/);assert.doesNotMatch(phone.app.innerHTML,/End Game/);
+ }
+});
+test('ending active games saves or discards only the current round, stops timers, and allows next game',async()=>{
+ for(const keep of [true,false]){
+  const h=browser('/party');h.run("p=PartyRules.create(['A','B','C','D']);room='ABCDEFGH';p.teams[0].score=7");
+  await h.run("handle('launch-trivia')");await h.run("handle('start-game')");
+  h.run("p.data.teams[0].score=2;p.data.deadline=Date.now()+30000;renderHost()");
+  assert.equal(h.run('getView().answerOpen'),true);assert.match(h.app.innerHTML,/data-act="end-game"/);
+  await h.run("handle('end-game')");assert.match(h.app.innerHTML,/End &amp; Keep Points/);assert.match(h.app.innerHTML,/End &amp; Discard Round/);
+  await h.run("handle('"+(keep?'end-keep':'end-discard')+"')");
+  assert.equal(h.run('getView().answerOpen'),false);assert.equal(h.run('getView().deadline'),null);assert.equal(h.run('p.data'),null);
+  assert.equal(h.run('p.teams[0].score'),keep?9:7);assert.equal(h.run('!!p.played.trivia'),keep);
+  await h.run("handle('end-keep')");assert.equal(h.run('p.teams[0].score'),keep?9:7);
+  await h.run("handle('launch-challenge')");assert.equal(h.run('getView().game'),'challenge');assert.equal(h.run('getView().registration'),true);
+ }
+});
+test('solo case challenge can end during play without affecting team totals',async()=>{
+ const h=browser('/party');h.run("p=PartyRules.create(['A','B','C','D']);room='ABCDEFGH';p.teams[0].score=7");
+ await h.run("handle('launch-cases')");await h.run("handle('start-game')");await h.run("handle('end-game')");assert.match(h.app.innerHTML,/Confirm End Game/);await h.run("handle('end-discard')");
+ assert.equal(h.run('getView().screen'),'games');assert.equal(h.run('p.teams[0].score'),7);assert.equal(h.run('!!p.played.cases'),false);
 });
