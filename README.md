@@ -11,7 +11,7 @@ Party site for 20–30 guests. Four or five teams use the same team names across
 
 - **Name That Year**: 12 shuffled clues, 30 seconds per clue, one point per correct team; phone answers automatically checked when revealed, manual score toggle.
 - **Countdown Charades**: one 60-second turn per team; prompts are private on the host device; one point per correct guess.
-- **60 Seconds to Midnight**: one timed verbal challenge per team, played one team at a time in randomized order with no repeated team until every team has played. Teammates confer, and one spokesperson gives answers aloud. The host or a designated judge counts valid, non-repeated answers, and the host marks completed (+3 points) or not completed (0) before advancing to the next team. No equipment, tables, or movement required. Directions, active team, and timer are listed on screen.
+- **60 Seconds to Midnight**: one timed verbal challenge per team, played one team at a time in randomized order with no repeated team until every team has played. Teammates confer, and one spokesperson gives answers aloud. The host or a designated judge counts valid, non-repeated answers, and the host marks completed (+3 points) or not completed (0) before advancing to the next team. No equipment, tables, or movement required. Only the selected team is shown before its turn. The host presses Reveal Challenge & Start Timer to display the directions and begin the 60-second countdown together.
 - **Midnight Case Challenge**: one contestant, virtual points, 26 cases, reveal held for exactly 6 seconds, four further seconds before an offer after the last reveal in a batch. No money wagered. The reserved values remain on the host device.
 
 ## Firebase setup (required for live party)

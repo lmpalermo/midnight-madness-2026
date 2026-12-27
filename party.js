@@ -1,4 +1,4 @@
-import {connect} from './party-connection.js?v=nye8';
+import {connect} from './party-connection.js?v=nye9';
 const app=document.querySelector('#party'),mode=location.pathname.includes('screen')?'tv':location.pathname.includes('team')?'team':'host',params=new URLSearchParams(location.search),localKey='midnight-party-v2',codePattern=/^[A-Z2-9]{8}$/;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(label,action,kind='outline',extra='')=>'<button class="'+kind+'" data-act="'+action+'" '+extra+'>'+esc(label)+'</button>';
@@ -34,7 +34,7 @@ function getView(){
   const t=p.teams[g==='challenge'?PartyRules.challengeTeam(d,p.teams.length):d.turn%p.teams.length];v.teams=g==='charades'?d.teams:p.teams.map((t,i)=>({...t,score:d.scores[i]}));v.caption='Turn '+(d.turn+1)+' of '+(p.teams.length*d.rounds)+' • '+t.name;v.remaining=['active','paused'].includes(d.phase)?d.remaining:null;v.deadline=d.deadline;
   if(d.phase==='finished')v.headline='Round complete';
   else if(g==='charades')v.headline=d.phase==='ready'?'Choose your actor':d.phase==='review'?'That’s a wrap!':d.phase==='paused'?'Paused':'Guess what your actor is doing!';
-  else {const c=PartyRules.challenges[d.deck[d.turn%d.deck.length]];v.headline=c.name;v.instructions=c.task;v.activeTeam=t.name;v.turnNumber=d.turn+1;v.totalTurns=p.teams.length*d.rounds;if(d.phase==='ready')v.remaining=d.remaining;}
+  else {v.activeTeam=t.name;v.turnNumber=d.turn+1;v.totalTurns=p.teams.length*d.rounds;if(d.phase!=='ready'){const c=PartyRules.challenges[d.deck[d.turn%d.deck.length]];v.headline=c.name;v.instructions=c.task;}}
   if(d.phase==='review'&&g==='challenge'&&d.last)v.revealed=d.last==='success'?'+3 points':'Nice try!';
   return v;
  }
@@ -53,8 +53,9 @@ function display(v,host=false){
 }
 function challengeDisplay(v,host){
  if(v.phase==='finished')return '<section class="party-card party-display challenge-display"><p class="challenge-game-title">60 Seconds to Midnight</p><h2 class="challenge-name">Round complete!</h2><p class="challenge-instructions">Great work, teams!</p></section>'+scores(v.teams);
- const legacy=(v.caption||'').split(' • '),turn=v.turnNumber!=null?'Turn '+v.turnNumber+' of '+v.totalTurns:legacy[0],activeTeam=v.activeTeam||legacy[1]||'',instructions=v.instructions||legacy.slice(2).join(' • '),remaining=v.remaining??(v.phase==='ready'?60:null);
- const status=v.phase==='ready'?'Ready to play':v.phase==='active'?'Time remaining':v.phase==='paused'?'Paused':v.revealed||'Waiting for the judge';
+ const legacy=(v.caption||'').split(' • '),turn=v.turnNumber!=null?'Turn '+v.turnNumber+' of '+v.totalTurns:legacy[0],activeTeam=v.activeTeam||legacy[1]||'',instructions=v.instructions||legacy.slice(2).join(' • '),remaining=v.remaining;
+ if(v.phase==='ready')return '<section class="party-card party-display challenge-display challenge-ready"><h1 class="challenge-ready-team">'+esc(activeTeam)+'</h1>'+(host?'<p class="judge-note">When the team is ready, reveal the challenge and start the timer together. The host or designated judge counts valid answers.</p>':'')+'</section>';
+ const status=v.phase==='active'?'Time remaining':v.phase==='paused'?'Paused':v.revealed||'Waiting for the judge';
  return '<section class="party-card party-display challenge-display"><p class="challenge-game-title">60 Seconds to Midnight</p><h2 class="challenge-name">'+esc(v.headline)+'</h2><p class="challenge-instructions">'+esc(instructions)+'</p><div class="challenge-turn"><span>'+esc(turn)+'</span><strong>'+esc(activeTeam)+'</strong></div><div class="challenge-time"><p class="challenge-status">'+esc(status)+'</p>'+(remaining!=null?'<div class="party-clock" data-clock>'+esc(remaining)+'</div>':'')+'</div>'+(host?'<p class="judge-note">Teams are selected in random order, one turn each. Teammates can confer; one spokesperson gives answers aloud, one at a time. The host or a designated judge counts valid, non-repeated answers. Award 3 points if the target is reached within 60 seconds.</p>':'')+'</section>'+scores(v.teams);
 }
 function caseDisplay(v,host){
@@ -91,7 +92,7 @@ function controls(){
  }
  if(g==='charades'||g==='challenge'){
   if(d.phase==='finished')return btn('Add scores & return to game menu','finish','button');
-  if(d.phase==='ready')return btn(g==='challenge'?'Start Team’s 60 Seconds':'Start 60 seconds','start','button');
+  if(d.phase==='ready')return btn(g==='challenge'?'Reveal Challenge & Start Timer':'Start 60 seconds','start','button');
   if(d.phase==='paused')return btn('Resume','start','button')+btn('Finish turn','end');
   if(d.phase==='active')return (g==='charades'?'<div class="party-secret">Actor only: '+esc(Charades.prompts[d.deck[d.cursor%d.deck.length]])+'</div>'+btn('Got it +1','correct','button')+btn('Skip','skip')+btn('Undo','undo'):'')+btn('Pause','pause')+btn('Finish turn','end');
   if(d.phase==='review')return (g==='challenge'?(d.last===null?btn('Completed +3 Points','success','button')+btn('Not Completed · 0 Points','miss'):btn('Undo result','undo')+btn('Next team','next','button')):btn('Next team','next','button'));
@@ -188,7 +189,7 @@ async function submitAnswer(e){
 }
 function render(){if(mode==='host')renderHost();else if(mode==='tv')renderTV();else phoneRender();}
 function tick(){
- const v=publicState;const el=app.querySelector('[data-clock]');if(el&&v)el.textContent=v.deadline?Math.max(0,Math.ceil((v.deadline-now())/1000)):v.remaining??(v.game==='challenge'&&v.phase==='ready'?60:'');
+ const v=publicState;const el=app.querySelector('[data-clock]');if(el&&v)el.textContent=v.deadline?Math.max(0,Math.ceil((v.deadline-now())/1000)):v.remaining??'';
  const ny=app.querySelector('[data-newyear]');if(ny){let t=Math.max(0,Math.floor((new Date(2027,0,1)-now())/1000));ny.textContent=t?Math.floor(t/86400)+'d '+[Math.floor(t/3600)%24,Math.floor(t/60)%60,t%60].map(x=>String(x).padStart(2,'0')).join(':'):'Happy New Year!';}
 }
 let lastBoundary='';
