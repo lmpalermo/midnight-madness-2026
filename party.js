@@ -1,4 +1,4 @@
-import {connect} from './party-connection.js?v=nye10';
+import {connect} from './party-connection.js?v=nye11';
 const app=document.querySelector('#party'),mode=location.pathname.includes('screen')?'tv':location.pathname.includes('team')?'team':'host',params=new URLSearchParams(location.search),localKey='midnight-party-v2',codePattern=/^[A-Z2-9]{8}$/;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(label,action,kind='outline',extra='')=>'<button class="'+kind+'" data-act="'+action+'" '+extra+'>'+esc(label)+'</button>';
@@ -131,9 +131,9 @@ function endCurrentGame(keep){
 }
 function renderHost(){
  if(!p){setup();return;}
- const v=remoteView(getView());publicState=v;const screen=screenFor(p),game=isGame(p.game),label=screen==='welcome'?'Welcome Screen':screen==='games'?'Available Games':screen==='finale'?'Midnight Finale':v.title+(p.registration?' • Registration':'');
+ const v=remoteView(getView());publicState=v;const screen=screenFor(p),game=isGame(p.game),label=screen==='welcome'?'Welcome Screen':screen==='games'?'Available Games':screen==='finale'?'Midnight Finale':screen==='booth'?'Photo Booth QR':v.title+(p.registration?' • Registration':'');
  const tvButton=(label,action,active)=>btn(label,action,active?'button':'outline');
- app.innerHTML=header()+'<section class="party-card control-center"><div class="party-head"><div><p class="eyebrow">TV IS SHOWING</p><h2>'+esc(label)+'</h2></div><a class="outline tv-open" target="mayhem-tv" href="'+esc(url('screen'))+'">Open TV display</a></div><div class="party-actions tv-controls">'+tvButton('Show Welcome Screen','screen-welcome',screen==='welcome')+tvButton('Show Available Games','screen-games',screen==='games')+tvButton('Show Midnight Finale','screen-finale',screen==='finale')+'</div>'+endGamePanel(v)+'<p class="party-error">'+esc(error)+'</p>'+(!net?'<p class="party-status">'+(disconnected?'Live room disconnected — reload to reconnect.':'Practice only: separate devices will not sync.')+'</p>':'')+'</section>'+
+ app.innerHTML=header()+'<section class="party-card control-center"><div class="party-head"><div><p class="eyebrow">TV IS SHOWING</p><h2>'+esc(label)+'</h2></div><a class="outline tv-open" target="mayhem-tv" href="'+esc(url('screen'))+'">Open TV display</a></div><div class="party-actions tv-controls">'+tvButton('Show Welcome Screen','screen-welcome',screen==='welcome')+tvButton('Show Available Games','screen-games',screen==='games') +tvButton('Show Photo Booth QR','screen-booth',screen==='booth')+tvButton('Show Midnight Finale','screen-finale',screen==='finale')+'<a class="outline" href="/photo-booth/" target="mayhem-photo-booth" rel="noopener">Open Photo Booth</a>'+'</div>'+endGamePanel(v)+'<p class="party-error">'+esc(error)+'</p>'+(!net?'<p class="party-status">'+(disconnected?'Live room disconnected — reload to reconnect.':'Practice only: separate devices will not sync.')+'</p>':'')+'</section>'+
  (screen!=='game'||!game?'<section class="party-card"><h2>Available Games</h2>'+(game?'<p>Return to the selected game using the button above, or end it to choose another.</p>':'')+menu()+'</section>':p.registration?'<section class="party-card"><p class="eyebrow">GAME REGISTRATION</p><h2>'+esc(v.title)+'</h2><p>'+(p.game==='cases'?'Choose one contestant and start when ready.':'Ask one captain from each team to scan the TV QR code.')+'</p>'+teamRoster(v,true)+'<div class="party-actions">'+btn(p.rejoining?'Return to Game':'Start Game','start-game','button')+'</div></section>':'<div class="party-head"><h2>'+esc(v.title)+'</h2></div>'+display(v,true)+'<div class="party-controls">'+controls()+'</div><div class="party-actions">'+btn('Show Game QR','join-display')+'</div>')+
  '<section class="party-card"><p class="eyebrow">OVERALL TEAM SCORES</p>'+scores(p.teams)+'<div class="party-actions">'+btn('Start a new party','new')+'</div></section>';
  app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>handle(b.dataset.act));
@@ -172,11 +172,12 @@ async function handle(a){
   await publish();
  }catch(e){error=e.message;render();}finally{busy=false;}
 }
+function boothQRView(){return '<div class="join-layout game-registration"><section class="party-display registration-title"><p class="eyebrow">THE BRUSKI’S · RINGING IN 2027</p><h1>Midnight <em>Photo Booth</em></h1><p class="tagline">Gather your friends. Strike a pose.</p><p>Scan to take a photo on your phone, or visit the party photo booth station.</p></section><aside class="join-qr"><h2>Open the photo booth</h2><img src="/photo-booth-qr.svg" alt="Scan to open the New Year’s Eve photo booth" width="300" height="300"><p>No team registration needed.</p></aside></div>';}
 function renderTV(){
  const v=publicState,screen=v?.screen||(v?.game==='welcome'||!v?'welcome':v.game==='finale'?'finale':'game');
  const welcome={game:screen==='finale'?'finale':'welcome',caption:screen==='finale'?'A toast to our teams and to 2027!':'Good Friends. Bad Decisions. Great Memories.',teams:v?.overallTeams||v?.teams||[]};
  if(screen==='finale'&&welcome.teams.length){const top=Math.max(...welcome.teams.map(t=>t.score));welcome.winners=welcome.teams.filter(t=>t.score===top).map(t=>t.name);}
- app.innerHTML=(screen==='games'?availableView(v):screen==='welcome'||screen==='finale'?display(welcome):v?.registration?registrationView(v):v?.game==='challenge'?display(v):header()+display(v))+(!v&&error?'<p class="party-error center">'+esc(error)+'</p>':'');tick();
+ app.innerHTML=(screen==='booth'?boothQRView():screen==='games'?availableView(v):screen==='welcome'||screen==='finale'?display(welcome):v?.registration?registrationView(v):v?.game==='challenge'?display(v):header()+display(v))+(!v&&error?'<p class="party-error center">'+esc(error)+'</p>':'');tick();
 }
 function phoneRender(){
  const v=publicState;

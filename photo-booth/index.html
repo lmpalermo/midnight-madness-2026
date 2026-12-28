@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0c0c0e"><title>Midnight Mayhem • NYE Photo Booth</title><link rel="stylesheet" href="../style.css?v=nye11"><link rel="stylesheet" href="booth.css?v=1"></head>
+<body><header class="booth-header"><a href="/" class="booth-brand">MM <span>THE BRUSKI'S</span></a><h1>Midnight <em>Photo Booth</em></h1><button id="settings" class="outline">Booth setup</button></header>
+<main class="booth-main">
+ <div id="stage" class="stage" aria-label="Full camera preview">
+  <video id="camera" autoplay playsinline muted hidden></video><canvas id="overlay" aria-hidden="true"></canvas>
+  <div id="placeholder" class="placeholder"><span class="overline">DEC 31, 2026 · HELLO 2027</span><h2>Get everyone <em>in the picture.</em></h2><p>Choose a frame, gather your friends and start the camera.</p><button id="start" class="button">Start camera</button></div>
+  <img id="photo" alt="Your New Year's Eve photo" hidden>
+  <div id="counter" class="count" aria-live="assertive" hidden></div>
+ </div>
+ <section id="captureControls" class="capture-controls">
+  <div class="capture-row"><div><strong>Pick your frame</strong><div id="frames" class="choices" role="group" aria-label="Photo frames"></div></div><div class="capture-action"><button id="snap" class="button capture-button" disabled>Take photo</button><small id="captureHint">5-second countdown · Full camera view</small></div></div>
+  <div class="tools-row"><label>Look <select id="look"><option value="natural">Natural</option><option value="warm">Champagne glow</option><option value="silver">Black & white</option></select></label><label>Camera <select id="devices"><option value="">Automatic</option></select></label><button id="switch" class="outline">Switch camera</button><label class="mirror"><input id="mirror" type="checkbox" checked> Mirror</label><button class="outline" id="full">Full screen</button></div>
+ </section>
+ <section id="result" class="result" hidden><div><p class="overline">HAPPY NEW YEAR</p><h2>That's a keeper.</h2><p id="uploadStatus" role="status"></p><div class="result-actions"><button id="save" class="button">Save / share photo</button><button id="retry" class="outline" hidden>Retry QR upload</button><button id="again" class="outline">Next guests →</button></div></div><div id="qrArea" class="qr-panel" hidden><div id="qr"></div><p>Scan to save your picture to Photos or Gallery.</p><a id="photoLink" class="text-link" target="_blank" rel="noopener">Open photo</a></div></section>
+ <p id="status" role="status" class="booth-status">Camera off. Use landscape orientation for larger groups.</p>
+ <footer class="booth-footer">THE BRUSKI'S · MIDNIGHT MAYHEM · RINGING IN 2027</footer>
+</main>
+<dialog id="setup"><form id="login"><h2>Booth setup</h2><p>Sign in using the same operator account as the Christmas photo booth. Guests do not need to sign in.</p><p id="cloudStatus" role="status">Connecting to photo storage…</p><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button id="signIn" class="button" type="submit">Sign in</button></form><div class="result-actions"><button id="logout" class="outline" hidden>Sign out</button><button id="closeSetup" class="outline">Close</button></div><p>Photos captured while signed in are uploaded to the separate NYE photo folder. Each QR grants access only to that photo; share it with people you trust.</p></dialog>
+<script src="qrcode.js"></script><script type="module" src="booth.js?v=1"></script></body></html>

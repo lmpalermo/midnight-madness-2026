@@ -140,3 +140,12 @@ test('leaving a timed game pauses its clock, continuing keeps the round and manu
   await h.run("handle('"+start+"')");assert.ok(h.run('p.data.deadline')>Date.now());
  }
 });
+test('host shows booth launch QR and returns to the unchanged game',async()=>{
+ const h=browser('/party');h.run("p=PartyRules.create(['A','B','C','D']);room='ABCDEFGH';members={t0:'uid'}");
+ await h.run("handle('launch-challenge')");await h.run("handle('start-game')");
+ const snapshot=h.run('JSON.stringify(p.data)'),session=h.run('p.sessionId');
+ assert.match(h.app.innerHTML,/Show Photo Booth QR/);assert.match(h.app.innerHTML,/href="\/photo-booth\/"/);
+ await h.run("handle('screen-booth')");assert.equal(h.run('getView().screen'),'booth');
+ const tv=browser('/screen');tv.ctx.v=h.run('remoteView(getView())');tv.run('publicState=v;renderTV()');assert.match(tv.app.innerHTML,/photo-booth-qr.svg/);assert.doesNotMatch(tv.app.innerHTML,/team-qr.svg/);
+ await h.run("handle('continue-game')");assert.equal(h.run('getView().screen'),'game');assert.equal(h.run('JSON.stringify(p.data)'),snapshot);assert.equal(h.run('p.sessionId'),session);assert.equal(h.run('members.t0'),'uid');
+});

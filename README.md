@@ -21,3 +21,6 @@ GitHub Actions stages the listed website files to public and deploys Hosting on 
 
 ## Practice and validation
 Practice mode uses same-browser local storage and does not support team phones or separate-device TV sync. Use it to rehearse before setting up Firebase. Run `node --test trivia.test.js charades.test.js party-rules.test.js midnight-cases.test.js party-flow.test.js`.
+
+### New Year's Eve photo booth
+Open /photo-booth/ on the dedicated camera tablet or laptop. The preview and JPEG retain the camera's native aspect ratio without cropping. Choose a frame, turn on the camera, and take a photo with a five-second countdown. Sign in once with the existing Christmas booth operator account (email/password). Authenticated captures upload to the existing Christmas Firebase bucket under `photo-booth/nye-2026/`, with an individual tokenized QR code for guests to save the photo. Unauthenticated captures remain local and can be saved or shared directly. The host can show the booth's launch QR on the TV without ending a game. The separate folder's rules allow only the existing two booth operator UIDs to create/get JPEGs under 10 MB, with no listing, update or deletion; the existing Christmas rules remain unchanged.
